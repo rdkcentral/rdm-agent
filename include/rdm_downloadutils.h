@@ -71,7 +71,7 @@ VOID   rdmDwnlAppCleanUp(CHAR *pAppPath);
 
 INT32  rdmDwnlUpdateManifest(CHAR *pInManifest, CHAR *pOutManifest, CHAR *update, CHAR *padding);
 #endif
-VOID   rdmRemvDwnlAppInfo(CHAR *pAppName, CHAR *pDwnlInfoFile);
+VOID   rdmRemvDwnlAppInfo(CHAR *pAppName, CHAR *pDwnlInfoFile, INT32 is_versioned);
 INT32  rdmDwnlRunPostScripts(RDMAPPDetails *pRdmAppDet, INT32 versioned_app);
 time_t rdmDwnlIsBlocked(CHAR *file, INT32 block_time);
 VOID   rdmDwnlUnInstallApp(CHAR *pDwnlPath, CHAR *pAppPath);
