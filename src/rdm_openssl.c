@@ -938,14 +938,6 @@ INT32 rdmSignatureVerify(CHAR *cache_dir, CHAR *app_name, INT32 prepare_files)
             return status;
         }
     }
-#if !defined LIBRDKCONFIG_BUILD
-    else {
-        if (0 != prepare_kms_pubkey()) {
-            RDMError("prepare_kms_pubkey failed\n");
-            return status;
-        }
-    }
-#endif
     /* Initialize the openSSL crypto library and configurations */
     rdmInitSslLib();
 
