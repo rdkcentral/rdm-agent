@@ -63,10 +63,11 @@ bool mock_json_fail = false;
 bool mock_pkg_mismatch = false;
 bool mock_download_fail = false;
 
-int findPFileAll(char *pUsbPath, int searchType, char *usb_apps[], int *num_app, int max_usb_app) {
+INT32 rdmFindPackageFiles(const CHAR *path, const CHAR *pattern, CHAR **usb_apps,
+                          size_t outSize, INT32 *num_app, INT32 max_usb_app) {
     *num_app = mock_num_apps;
     if (mock_num_apps > 0) {
-        strncpy(usb_apps[0], "/mnt/usb/app_test_signed.tar", RDM_APP_PATH_LEN);
+        strncpy(usb_apps[0], "/mnt/usb/app_test_signed.tar", outSize);
     }
     return 0;
 }
