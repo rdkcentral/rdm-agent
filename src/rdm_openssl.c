@@ -674,18 +674,19 @@ INT32 rdm_openssl_file_hash_sha256_pkg_components(const CHAR *data_file,
                 goto error;
             }
 
-       while ((bytesread = fread(buffer, 1, BUFSIZE, data_fh)) > 0) {
+            while ((bytesread = fread(buffer, 1, BUFSIZE, data_fh)) > 0) {
                 if (1 != EVP_DigestUpdate(mdctx, buffer, bytesread)) {
                     goto error;
                 }
-        }
-        if ( ferror( data_fh ) ) {
-            goto error;
+            }
+            if (ferror(data_fh)) {
+                goto error;
+            }
+            fclose(data_fh);
+            data_fh = NULL;
         }
 
         path_buff = strtok(NULL, "\t\r\n");
-        if ( data_fh != NULL ) fclose( data_fh );
-        data_fh=NULL;
     } /* while (path_buff != NULL) */
 
     UINT32 hashval_len;
