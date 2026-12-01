@@ -174,7 +174,7 @@ TEST(RDMInstallPackageValidationTest, RejectsInvalidPackageNamesAndPrefixes) {
 }
 
 TEST(RDMInstallPackageValidationTest, AcceptsMaximumLengthPackageNames) {
-    const std::string name(29, 'a');
+    const std::string name(RDM_APPNAME_LEN - 1, 'a');
     for (const char *prefix : {"", "app:", "cert:"}) {
         const std::string token = std::string(prefix) + name + ":1.0";
         EXPECT_TRUE(rdmTestIsValidInstallPackageToken(token.c_str()));
@@ -182,7 +182,7 @@ TEST(RDMInstallPackageValidationTest, AcceptsMaximumLengthPackageNames) {
 }
 
 TEST(RDMInstallPackageValidationTest, RejectsOverlongPackageNamesWithoutTruncation) {
-    const std::string sharedPrefix(29, 'a');
+    const std::string sharedPrefix(RDM_APPNAME_LEN - 1, 'a');
     for (const char *prefix : {"", "app:", "cert:"}) {
         for (const char *suffix : {"b", "c"}) {
             const std::string token = std::string(prefix) + sharedPrefix + suffix + ":1.0";
