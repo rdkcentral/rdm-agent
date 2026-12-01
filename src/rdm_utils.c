@@ -15,6 +15,11 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
+#include <errno.h>
+#include <fcntl.h>
+#include <fnmatch.h>
+#include <sys/stat.h>
+
 #ifndef GTEST_ENABLE
 #ifdef IARMBUS_SUPPORT
 #include "libIBus.h"
@@ -168,14 +173,100 @@ exit2:
 #endif
     return ret;
 }
+
+static INT32 rdmFindPackageFilesInDir(const CHAR *path, const CHAR *pattern,
+                                     CHAR **out, size_t outSize,
+                                     INT32 *count, INT32 maxCount)
+{
+    DIR *dir = opendir(path);
+    INT32 status = RDM_SUCCESS;
+
+    if (dir == NULL) {
+        RDMError("Unable to open package directory %s: %s\n", path, strerror(errno));
+        return RDM_FAILURE;
+    }
+
+    while (*count < maxCount) {
+        struct dirent *entry;
+        struct stat info;
+        CHAR fullPath[RDM_APP_PATH_LEN];
+        INT32 length;
+
+        errno = 0;
+        entry = readdir(dir);
+        if (entry == NULL) {
+            if (errno != 0) {
+                RDMError("Unable to read package directory %s: %s\n", path, strerror(errno));
+                status = RDM_FAILURE;
+            }
+            break;
+        }
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
+            continue;
+        }
+
+        length = snprintf(fullPath, sizeof(fullPath), "%s/%s", path, entry->d_name);
+        if (length < 0 || (size_t)length >= sizeof(fullPath)) {
+            RDMError("Package path exceeds supported length in %s\n", path);
+            status = RDM_FAILURE;
+            break;
+        }
+        if (lstat(fullPath, &info) != 0) {
+            RDMError("Unable to inspect package path %s: %s\n", fullPath, strerror(errno));
+            status = RDM_FAILURE;
+            break;
+        }
+        if (S_ISDIR(info.st_mode)) {
+            status = rdmFindPackageFilesInDir(fullPath, pattern, out, outSize, count, maxCount);
+            if (status != RDM_SUCCESS) {
+                break;
+            }
+        } else if (fnmatch(pattern, entry->d_name, 0) == 0) {
+            if ((size_t)length >= outSize) {
+                RDMError("Package path does not fit destination: %s\n", fullPath);
+                status = RDM_FAILURE;
+                break;
+            }
+            memcpy(out[*count], fullPath, (size_t)length + 1);
+            (*count)++;
+        }
+    }
+
+    if (closedir(dir) != 0) {
+        RDMError("Unable to close package directory %s: %s\n", path, strerror(errno));
+        status = RDM_FAILURE;
+    }
+    return status;
+}
+
+INT32 rdmFindPackageFiles(const CHAR *path, const CHAR *pattern, CHAR **out,
+                          size_t outSize, INT32 *count, INT32 maxCount)
+{
+    if (path == NULL || pattern == NULL || out == NULL || count == NULL ||
+        outSize == 0 || maxCount <= 0 || *count < 0 || *count > maxCount) {
+        RDMError("Invalid package file search argument\n");
+        return RDM_FAILURE;
+    }
+    if (path[0] == '\0' || strlen(path) >= RDM_APP_PATH_LEN) {
+        RDMError("Invalid package directory path length\n");
+        return RDM_FAILURE;
+    }
+    for (INT32 i = *count; i < maxCount; i++) {
+        if (out[i] == NULL) {
+            RDMError("Missing package path buffer\n");
+            return RDM_FAILURE;
+        }
+    }
+    return rdmFindPackageFilesInDir(path, pattern, out, outSize, count, maxCount);
+}
+
 /** @brief This Function finds the directory inside the directory.
  *
  *  @param[in]   pRdmAppDet    App details
  *.
  *  @retval  Returns RDM_SUCCESS on success, RDM_FAILURE otherwise.
  */
-
-INT32 rdmListDirectory(CHAR *rdmDirToList, CHAR **pDirList, INT32 *pNumOfDir)
+INT32 rdmListDirectory(CHAR *rdmDirToList, CHAR **pDirList, INT32 *pNumOfDir, INT32 maxDir)
 {
     struct dirent *de;  // Pointer for directory entry
     INT32 status = RDM_SUCCESS;
@@ -193,6 +284,19 @@ INT32 rdmListDirectory(CHAR *rdmDirToList, CHAR **pDirList, INT32 *pNumOfDir)
 
         // for readdir()
         while ((de = readdir(dr)) != NULL){
+            size_t nameLen = strlen(de->d_name);
+
+            /* Names that do not fit cannot be valid app names */
+            if (nameLen >= RDM_APPNAME_LEN) {
+                continue;
+            }
+
+            if (idx >= maxDir) {
+                RDMError("Too many entries in directory\n");
+                status = RDM_FAILURE;
+                break;
+            }
+
             pDirList[idx] = (CHAR *)malloc(RDM_APPNAME_LEN);
 
             if( pDirList[idx] == NULL ){
@@ -204,7 +308,7 @@ INT32 rdmListDirectory(CHAR *rdmDirToList, CHAR **pDirList, INT32 *pNumOfDir)
             memset(pDirList[idx], 0, RDM_APPNAME_LEN);
 
             RDMInfo("%s\n", de->d_name);
-            strcpy(pDirList[idx],de->d_name);
+            memcpy(pDirList[idx], de->d_name, nameLen + 1);
             idx += 1;
         }
 
