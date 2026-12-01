@@ -312,8 +312,7 @@ getCodebigUrl()
        if [ "$domainName" == "$DAC15_URL" ]; then
            request_type=14
        fi
-       SIGN_CMD="$CONFIGPARAMGEN $request_type \"$imageHTTPURL\""
-       eval $SIGN_CMD > /tmp/.signedRequest_${DOWNLOAD_APP_MODULE}
+       "$CONFIGPARAMGEN" "$request_type" "$imageHTTPURL" > /tmp/.signedRequest_${DOWNLOAD_APP_MODULE}
        cbSignedimageHTTPURL=`cat /tmp/.signedRequest_${DOWNLOAD_APP_MODULE}`
        rm -f /tmp/.signedRequest_${DOWNLOAD_APP_MODULE}
        
