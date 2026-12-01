@@ -445,13 +445,6 @@ TEST_F(RDMDownloadTest, rdmDownloadVerApp_Integration) {
             return 2; // Simulate two valid versions
         }));
 
-    EXPECT_CALL(*mockRdmUtils, findPFileAll(_, _, _, _, _))
-        .WillOnce(testing::Invoke([](const char* path, const char* search, char** output, int* found, int max_list) {
-            output[0] = strdup("/home/test/v1/package.json");
-            *found = 1;
-            return 0;
-        }));
-     
     // Mock behavior for removing duplicate versions
     EXPECT_CALL(*mockRdmUtils, strRmDuplicate(_, _))
         .WillOnce(Return(1));
@@ -472,9 +465,6 @@ TEST_F(RDMDownloadTest, rdmDownloadVerApp_NoManifestVersions) {
 
     EXPECT_CALL(*mockRdmUtils, strSplit(_, _, _, _))
         .WillOnce(Return(0));  // No versions returned
-
-    EXPECT_CALL(*mockRdmUtils, findPFileAll(_, _, _, _, _))
-        .WillOnce(Return(0)); // No installed versions
 
     EXPECT_CALL(*mockRdmUtils, rdmDownloadMgr(_)).Times(0);
 
