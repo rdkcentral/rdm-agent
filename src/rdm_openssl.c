@@ -22,7 +22,10 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <openssl/conf.h>
 #include <openssl/evp.h>
@@ -189,28 +192,29 @@ static INT32 prepare_sig_file(CHAR *sig_file)
     INT32 read = 0, skip = 0;
 
     FILE *file_in  = fopen(sig_file, "r");
-    struct stat st;
-    if (lstat(RDM_TMP_SIGFILE, &st) == 0)
-    {
-        if (S_ISLNK(st.st_mode))
-        {
-           RDMError("%s is a symbolic link\n", RDM_TMP_SIGFILE);
-            if (file_in != NULL) {
-                fclose(file_in);
-            }
-            return -1;
-        }
+    int file_out_fd = open(RDM_TMP_SIGFILE, O_RDWR | O_CREAT | O_TRUNC | O_NOFOLLOW, S_IRUSR | S_IWUSR);
+    FILE *file_out = NULL;
+    int symlink_error = 0;
+    if (file_out_fd >= 0) {
+        file_out = fdopen(file_out_fd, "w+");
+    } else if (errno == ELOOP) {
+        symlink_error = 1;
     }
-
-    FILE *file_out = fopen(RDM_TMP_SIGFILE, "w+");
 
     if (NULL == file_in || NULL == file_out)
     {
-	if (file_in != NULL) {
+        if (file_in != NULL) {
             fclose(file_in);
+        }
+        if (file_out == NULL && file_out_fd >= 0) {
+            close(file_out_fd);
         }
         if (file_out != NULL) {
             fclose(file_out);
+        }
+        if (symlink_error) {
+            RDMError("%s is a symbolic link\n", RDM_TMP_SIGFILE);
+            return -1;
         }
         return 1;
     }
