@@ -36,7 +36,7 @@ flowchart TD
     B --> C["Continue extraction and validation"]
     C --> D["Later: device reboot"]
     D --> E["Boot manifest contains memcapture"]
-    E --> F["URL setup fails; boot run still reaches cleanup"]
+    E --> F["boot run reaches cleanup"]
     F --> G["Installed-app pass reports no uninstall"]
     G --> H["Stale-download scan finds WNXI11AEI-meminsight"]
     H --> I["Package is outside manifest and not protected in deployed flow"]
@@ -151,17 +151,6 @@ requires agent integration. No runtime code has been changed for this plan.
 5. Confirm selected root-CA persistence in NVRAM and debug-tool restoration while
    preserving expiry.
 6. Approve external skipped-versus-installed reporting and full agent/CPC scope.
-
-### I. Suggested closing statement
-
-> We are separating acquisition policy from cleanup policy. Version and security
-> metadata decide whether to reuse, install locally, download, or skip. The
-> retention flag prevents boot manifest cleanup from deleting selected bundles.
-> Validation remains mandatory where required, and completion is reported only
-> after the applicable checks pass. The remaining architectural decisions are
-> metadata persistence/trust and secure-package provisioning/recovery rules.
-
----
 
 ## 1. Goal and scope
 
