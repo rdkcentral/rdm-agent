@@ -1,7 +1,5 @@
 # RDM Package Lifecycle Design Plan
 
-## Architect walkthrough: call-ready summary
-
 ### A. Problem statement and expectation
 
 **Problem:** RDM can reuse a downloaded package during a repeated request, but
