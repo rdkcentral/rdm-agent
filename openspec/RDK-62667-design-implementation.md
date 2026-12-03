@@ -11,9 +11,6 @@ separate decisions without the proposed common metadata policy.
 boot-retention policy. RDM evaluates version and validated local artifacts before
 network acquisition, and boot cleanup respects retention.
 
-**What we are not proposing:** keeping every package forever, bypassing signature
-checks, or disabling explicit uninstall, debug-tool expiry, and version pruning.
-
 ### B. Existing behavior versus planned behavior
 
 | Area | Existing behavior / gap | What we plan to implement |
@@ -111,7 +108,7 @@ This guard applies to automatic boot cleanup, not explicit uninstall, debug-tool
 expiry, old-version pruning, or failed-staging cleanup. A true retention flag
 does not validate the package or authorize activation.
 
-### F. Concrete examples to explain on the call
+### F. Examples
 
 | Scenario | Expected result |
 |---|---|
