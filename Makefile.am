@@ -72,7 +72,7 @@ else
                  src/rdm-cpc/rdm/rdm_downloadutils.c
   rdm_CFLAGS += -DRDM_ENABLE_CODEBIG \
               -I${top_srcdir}/src/rdm-cpc/rdm
-  rdm_LDFLAGS += -lsecure_wrapper
+  rdm_LDFLAGS += -lsecure_wrapper -lfwutils
 endif
 if IS_OPENSSL
   lib_LTLIBRARIES = librdmopenssl.la
