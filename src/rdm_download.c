@@ -22,6 +22,7 @@
 #include <stdbool.h>
 #include <string.h>
 #include <libgen.h>
+#include <sys/stat.h>
 
 #include "rdm_types.h"
 #include "rdm.h"
@@ -34,6 +35,31 @@
 #else
 #include "unittest/mocks/system_utils.h"
 #endif
+
+static INT32 rdmEmptyFolderIfNotSymlink(const CHAR *path)
+{
+    struct stat path_stat;
+    CHAR mutable_path[RDM_APP_PATH_LEN];
+    size_t path_len;
+
+    if (path == NULL) {
+        return RDM_FAILURE;
+    }
+
+    if (lstat(path, &path_stat) == 0 && S_ISLNK(path_stat.st_mode)) {
+        RDMDebug("Skipping cleanup of symlink path: %s\n", path);
+        return RDM_SUCCESS;
+    }
+
+    path_len = strlen(path);
+    if (path_len >= sizeof(mutable_path)) {
+        RDMError("Path too long to empty folder\n");
+        return RDM_FAILURE;
+    }
+    memcpy(mutable_path, path, path_len + 1);
+
+    return emptyFolder(mutable_path);
+}
 
 static INT32 rdmDownloadCheckFs(RDMAPPDetails *pRdmAppDet)
 {
@@ -60,12 +86,12 @@ static INT32 rdmDownloadCheckFs(RDMAPPDetails *pRdmAppDet)
         UINT32 fs_freespace = 0;
         INT32  fs_status = RDM_SUCCESS;
 
-        fs_status = emptyFolder(pRdmAppDet->app_dwnl_path);
+        fs_status = rdmEmptyFolderIfNotSymlink(pRdmAppDet->app_dwnl_path);
         if(fs_status) {
             RDMDebug("Failed to empty the folder: %s\n", pRdmAppDet->app_dwnl_path);
         }
 
-        fs_status = emptyFolder(pRdmAppDet->app_home);
+        fs_status = rdmEmptyFolderIfNotSymlink(pRdmAppDet->app_home);
         if(fs_status) {
             RDMDebug("Failed to empty the folder: %s\n", pRdmAppDet->app_home);
         }
@@ -106,6 +132,21 @@ INT32 rdmDownloadApp(RDMAPPDetails *pRdmAppDet, INT32 *pDLStatus)
     CHAR *DLInfoFile = NULL;
     INT32 DLInfoStatus = RDM_SUCCESS;
 
+    if (pRdmAppDet == NULL || pDLStatus == NULL) {
+        RDMError("Invalid download parameters\n");
+        return RDM_FAILURE;
+    }
+
+    *pDLStatus = RDM_DL_PARAMERR;
+    size_t app_name_len = strnlen(pRdmAppDet->app_name, sizeof(pRdmAppDet->app_name));
+    if (app_name_len == 0 || app_name_len == sizeof(pRdmAppDet->app_name) ||
+        strchr(pRdmAppDet->app_name, '/') != NULL ||
+        strcmp(pRdmAppDet->app_name, ".") == 0 ||
+        strcmp(pRdmAppDet->app_name, "..") == 0) {
+        RDMError("Invalid application name; refusing filesystem operations\n");
+        return RDM_FAILURE;
+    }
+
     *pDLStatus = RDM_DL_NOERROR;
 
     RDMInfo("Downloading %s...\n", pRdmAppDet->app_name);
@@ -121,6 +162,12 @@ INT32 rdmDownloadApp(RDMAPPDetails *pRdmAppDet, INT32 *pDLStatus)
         if(fs_status) {
             rdmDownloadUpdateDef(pRdmAppDet);
             RDMWarn("%s is not in working condition.\n", APP_MOUNT_PATH);
+            if (rdmEmptyFolderIfNotSymlink(pRdmAppDet->app_dwnl_path) != RDM_SUCCESS ||
+                rdmEmptyFolderIfNotSymlink(pRdmAppDet->app_home) != RDM_SUCCESS) {
+                RDMError("Unable to prepare default download paths\n");
+                *pDLStatus = RDM_DL_MISC;
+                return RDM_FAILURE;
+            }
         }
         else {
             RDMInfo("%s Disk check is fine\n", APP_MOUNT_PATH);
@@ -229,4 +276,3 @@ INT32 rdmDownloadApp(RDMAPPDetails *pRdmAppDet, INT32 *pDLStatus)
     }
     return status;
 }
-

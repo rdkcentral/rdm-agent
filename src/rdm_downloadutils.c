@@ -500,6 +500,8 @@ INT32 rdmDwnlValidation(RDMAPPDetails *pRdmAppDet, CHAR *pVer)
     INT32 ssl_status = 0;
     INT32 outputMsgLen = REPLY_MSG_LEN;
     CHAR *out_buf = calloc(RDM_SIGFILE_LEN, 1);
+    UINT8 *kms_pub_key = NULL;
+    size_t kms_pub_key_len = 0;
 
     if(out_buf == NULL) {
         RDMError("RDM Validation Failed : Unable to allocate memory\n");
@@ -587,7 +589,12 @@ INT32 rdmDwnlValidation(RDMAPPDetails *pRdmAppDet, CHAR *pVer)
     }
 
     if(pRdmAppDet->sig_type == RDM_SIG_TYPE_KMS) {
-        status = rdmDecryptKey(RDM_KMS_PUB_KEY);
+        status = rdmDecryptKey(&kms_pub_key, &kms_pub_key_len);
+        if(status != RDM_SUCCESS) {
+            RDMError("RDM Validation Failed : Unable to retrieve KMS public key\n");
+            free(out_buf);
+            return RDM_FAILURE;
+        }
 
         RDMInfo("Validate the Package\n");
 
@@ -608,6 +615,7 @@ INT32 rdmDwnlValidation(RDMAPPDetails *pRdmAppDet, CHAR *pVer)
         if (n < 0 || n >= RDM_APP_PATH_LEN)
         {
             RDMError("Output manifest file path is too long");
+            rdmFreeKmsPubKey(&kms_pub_key, kms_pub_key_len);
             free(out_buf);
             return RDM_FAILURE;
         }
@@ -624,7 +632,9 @@ INT32 rdmDwnlValidation(RDMAPPDetails *pRdmAppDet, CHAR *pVer)
 
             ssl_status = rdmOpensslRsafileSignatureVerify(out_file, -1,
                                                           out_buf,
-                                                          RDM_KMS_PUB_KEY, tmp_file,
+                                                          kms_pub_key,
+                                                          kms_pub_key_len,
+                                                          tmp_file,
                                                           &outputMsgLen);
 
             if (ssl_status == retcode_success) {
@@ -645,6 +655,7 @@ INT32 rdmDwnlValidation(RDMAPPDetails *pRdmAppDet, CHAR *pVer)
         status = RDM_FAILURE;
     }
 
+    rdmFreeKmsPubKey(&kms_pub_key, kms_pub_key_len);
     if(out_buf) {
         free(out_buf);
     }
@@ -658,35 +669,49 @@ INT32 rdmDwnlValidation(RDMAPPDetails *pRdmAppDet, CHAR *pVer)
  *  @return  Returns status of the function.
  *  @retval  Returns RDM_SUCCESS on success, RDM_FAILURE otherwise.
  **/
-INT32 rdmGetManifestApps(CHAR **pAppsInManifest, INT32 *numOfApps)
+INT32 rdmGetManifestApps(CHAR ***pAppsInManifest, INT32 *numOfApps)
 {
     INT32 ret           = RDM_SUCCESS;
     INT32 len           = 0;
     INT32 idx           = 0;
 
+    if(pAppsInManifest == NULL || numOfApps == NULL) {
+        return RDM_FAILURE;
+    }
+
+    *pAppsInManifest = NULL;
+    *numOfApps = 0;
+
     ret = rdmJSONGetLen(RDM_MANIFEST, &len);
 
-    if(ret || len == 0) {
+    if(ret || len <= 0) {
         RDMError("Failed : Invalid json file\n");
+        goto error;
+    }
+
+    *pAppsInManifest = (CHAR **)calloc((size_t)len, sizeof(CHAR *));
+    if(*pAppsInManifest == NULL) {
+        RDMError("Failed : Memory Allocation failed for pAppsInManifest");
+        ret = RDM_FAILURE;
         goto error;
     }
 
     do{
 
-        pAppsInManifest[idx] = (CHAR *)malloc(RDM_APPNAME_LEN);
+        (*pAppsInManifest)[idx] = (CHAR *)malloc(RDM_APPNAME_LEN);
 
-        if(pAppsInManifest[idx] == NULL){
+        if((*pAppsInManifest)[idx] == NULL){
             RDMError("Failed : Memory Allocation failed for pAppsInManifest");
             ret = RDM_FAILURE;
             break;
         }
 
-        memset(pAppsInManifest[idx], 0, RDM_APPNAME_LEN);
+        memset((*pAppsInManifest)[idx], 0, RDM_APPNAME_LEN);
 
-        ret = rdmJSONGetAppNames(idx,pAppsInManifest[idx]);
+        ret = rdmJSONGetAppNames(idx,(*pAppsInManifest)[idx]);
 
         if ( ret == RDM_SUCCESS ){
-            RDMInfo("Packages listed in manifest %s idx %d\n",pAppsInManifest[idx], idx);
+            RDMInfo("Packages listed in manifest %s idx %d\n",(*pAppsInManifest)[idx], idx);
         }
         else{
             RDMError("rdmJSONGetAppNames Failed\n");
@@ -705,6 +730,16 @@ INT32 rdmGetManifestApps(CHAR **pAppsInManifest, INT32 *numOfApps)
     *numOfApps = idx;
 
 error:
+    if(ret != RDM_SUCCESS && *pAppsInManifest != NULL) {
+        for(INT32 index = 0; index < len; index++) {
+            if((*pAppsInManifest)[index] != NULL) {
+                free((*pAppsInManifest)[index]);
+            }
+        }
+        free(*pAppsInManifest);
+        *pAppsInManifest = NULL;
+        *numOfApps = 0;
+    }
     return ret;
 }
 
@@ -717,7 +752,7 @@ error:
 INT32 rdmUnInstallApps(RDMHandle *prdmHandle, INT32  is_broadband)
 {
     INT32 status                         = RDM_SUCCESS;
-    CHAR *app_manifests[RDM_TMP_LEN_64]  = {0};
+    CHAR **app_manifests                 = NULL;
     CHAR *app_installed[RDM_TMP_LEN_64]  = {0};
 
     INT32 numOfAppsInstalled             = 0;
@@ -738,11 +773,12 @@ INT32 rdmUnInstallApps(RDMHandle *prdmHandle, INT32  is_broadband)
         return RDM_FAILURE;
     }
 
-    status = rdmGetManifestApps(app_manifests, &numOfAppsManifest);
+    status = rdmGetManifestApps(&app_manifests, &numOfAppsManifest);
 
     if(status == RDM_SUCCESS){
 
-        status = rdmListDirectory(APP_MOUNT_PATH, app_installed, &numOfAppsInstalled);
+        status = rdmListDirectory(APP_MOUNT_PATH, app_installed, &numOfAppsInstalled,
+                                  sizeof(app_installed) / sizeof(app_installed[0]));
 
         if ( status == RDM_SUCCESS ){
 
@@ -804,7 +840,8 @@ INT32 rdmUnInstallApps(RDMHandle *prdmHandle, INT32  is_broadband)
 
                                     ret = rdmRbusGetRfc(prdmHandle->pRbusHandle,
                                                    rfc_app,
-                                                   &app_rfc_status);
+                                                   &app_rfc_status,
+                                                   sizeof(app_rfc_status));
 
 
                                     if(ret != RDM_SUCCESS || app_rfc_status == 0)
@@ -865,7 +902,8 @@ INT32 rdmUnInstallApps(RDMHandle *prdmHandle, INT32  is_broadband)
 
                                         ret = rdmRbusGetRfc(prdmHandle->pRbusHandle,
                                                    rfc_app,
-                                                   &app_rfc_status);
+                                                   &app_rfc_status,
+                                                   sizeof(app_rfc_status));
 
                                         if (ret == RDM_SUCCESS && app_rfc_status == 0)
                                         {
@@ -904,10 +942,13 @@ error:
        }
    }
 
-   for ( INT32 index = 0; index < numOfAppsManifest; index++ ){
-       if ( app_manifests[index] ){
-           free(app_manifests[index]);
+   if(app_manifests) {
+       for ( INT32 index = 0; index < numOfAppsManifest; index++ ){
+           if ( app_manifests[index] ){
+               free(app_manifests[index]);
+           }
        }
+       free(app_manifests);
    }
    free(pApp_det);
    return status;
@@ -936,7 +977,8 @@ INT32 rdmUpdateAppDetails(RDMHandle *prdmHandle,
 
     ret = rdmRbusGetRfc(prdmHandle->pRbusHandle,
                         RDM_RFC_URL,
-                        pRdmAppDet->app_dwnl_url);
+                        pRdmAppDet->app_dwnl_url,
+                        sizeof(pRdmAppDet->app_dwnl_url));
 
     if (ret != RDM_SUCCESS) {
         RDMWarn("Failed to Get RDM url from rbus\n");
@@ -951,7 +993,8 @@ INT32 rdmUpdateAppDetails(RDMHandle *prdmHandle,
 #ifdef RDM_ENABLE_CODEBIG
     ret = rdmRbusGetRfc(prdmHandle->pRbusHandle,
                         RDM_CODEBIG_STATUS,
-                        &pRdmAppDet->is_codebig);
+                        &pRdmAppDet->is_codebig,
+                        sizeof(pRdmAppDet->is_codebig));
 
     if (ret != RDM_SUCCESS) {
         RDMWarn("Failed to Get codebig flag from rbus\n");
@@ -969,8 +1012,15 @@ INT32 rdmUpdateAppDetails(RDMHandle *prdmHandle,
         return RDM_FAILURE;
     }
 
-    strcat(pRdmAppDet->app_dwnl_url, "/");
-    strcat(pRdmAppDet->app_dwnl_url, pRdmAppDet->pkg_name);
+    size_t len = strlen(pRdmAppDet->app_dwnl_url);
+
+    INT32 appended = snprintf(pRdmAppDet->app_dwnl_url + len,
+                              sizeof(pRdmAppDet->app_dwnl_url) - len,
+                              "/%s", pRdmAppDet->pkg_name);
+    if (appended < 0 || (size_t)appended >= sizeof(pRdmAppDet->app_dwnl_url) - len) {
+        RDMError("Download URL exceeds destination size\n");
+        return RDM_FAILURE;
+    }
     return RDM_SUCCESS;
 }
 

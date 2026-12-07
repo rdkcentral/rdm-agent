@@ -63,10 +63,11 @@ bool mock_json_fail = false;
 bool mock_pkg_mismatch = false;
 bool mock_download_fail = false;
 
-int findPFileAll(char *pUsbPath, int searchType, char *usb_apps[], int *num_app, int max_usb_app) {
+INT32 rdmFindPackageFiles(const CHAR *path, const CHAR *pattern, CHAR **usb_apps,
+                          size_t outSize, INT32 *num_app, INT32 max_usb_app) {
     *num_app = mock_num_apps;
     if (mock_num_apps > 0) {
-        strncpy(usb_apps[0], "/mnt/usb/app_test_signed.tar", RDM_APP_PATH_LEN);
+        strncpy(usb_apps[0], "/mnt/usb/test_app_app_test-signed.tar", outSize);
     }
     return 0;
 }
@@ -97,7 +98,7 @@ int rdmJSONGetAppDetName(char *app_name, RDMAPPDetails *app_details) {
         return -1;
 
     // Simulate successful manifest parse
-    strncpy(app_details->pkg_name, mock_pkg_mismatch ? "different_pkg" : "app_test", sizeof(app_details->pkg_name));
+    strncpy(app_details->pkg_name, mock_pkg_mismatch ? "different_pkg" : "test_app_app_test-signed.tar", sizeof(app_details->pkg_name));
 
     // Add these lines to force expectations to pass
     app_details->dwld_status = mock_download_fail ? 0 : 1;
@@ -134,7 +135,7 @@ TEST(RdmUSBInstallTest, InstallSuccess) {
     int result = rdmUSBInstall(&handle, &app_details, usb_path);
 
     EXPECT_EQ(result, RDM_SUCCESS);
-    EXPECT_STREQ(app_details.pkg_name, "app_test");
+    EXPECT_STREQ(app_details.pkg_name, "test_app_app_test-signed.tar");
     EXPECT_EQ(app_details.dwld_status, 1);
     EXPECT_EQ(app_details.is_usb, 1);
 }
