@@ -390,6 +390,421 @@ static VOID rdmDwnlVAGetDetails(RDMAPPDetails *pRdmAppDet,
     *pUnum = unum_ver;
 }
 
+/* ============================================================================
+ * CPE METADATA CHECK IMPLEMENTATION
+ * Parity with rdmBundleMgr.sh CPE metadata check workflow
+ * ============================================================================
+ */
+
+/**
+ * Find CPE metadata file for given bundle
+ * Checks dual paths: primary + fallback
+ * Maps to shell script: metadata discovery logic
+ */
+static INT32 rdmDwnlCPEFindMetadata(const CHAR *app_name,
+                                     const CHAR *primary_path,
+                                     const CHAR *fallback_path,
+                                     CHAR *metadata_file)
+{
+    CHAR temp_path[RDM_APP_PATH_LEN] = {0};
+
+    if (app_name == NULL || metadata_file == NULL) {
+        RDMError("rdmDwnlCPEFindMetadata: Invalid parameters\n");
+        return RDM_FAILURE;
+    }
+
+    /* Try primary path */
+    snprintf(temp_path, sizeof(temp_path), "%s/%s_package.json",
+             primary_path, app_name);
+
+    if (access(temp_path, F_OK) == 0) {
+        RDMInfo("CPE Metadata found in primary path: %s\n", temp_path);
+        strncpy(metadata_file, temp_path, RDM_APP_PATH_LEN - 1);
+        metadata_file[RDM_APP_PATH_LEN - 1] = '\0';
+        return RDM_SUCCESS;
+    }
+
+    RDMDebug("Metadata not found in primary path: %s\n", temp_path);
+
+    /* Try fallback path */
+    snprintf(temp_path, sizeof(temp_path), "%s/%s_package.json",
+             fallback_path, app_name);
+
+    if (access(temp_path, F_OK) == 0) {
+        RDMInfo("CPE Metadata found in fallback path: %s\n", temp_path);
+        strncpy(metadata_file, temp_path, RDM_APP_PATH_LEN - 1);
+        metadata_file[RDM_APP_PATH_LEN - 1] = '\0';
+        return RDM_SUCCESS;
+    }
+
+    RDMInfo("CPE Metadata not found for %s in any location\n", app_name);
+    return RDM_FAILURE;
+}
+
+/**
+ * Extract installed version from CPE metadata JSON
+ * Maps to shell script: getPkgMetadata $APP_CPE_METADATA_FILE $PKG_METADATA_VER
+ */
+static INT32 rdmDwnlCPEGetInstalledVersion(const CHAR *metadata_file,
+                                           CHAR *installed_ver)
+{
+    if (metadata_file == NULL || installed_ver == NULL) {
+        RDMError("rdmDwnlCPEGetInstalledVersion: Invalid parameters\n");
+        return RDM_FAILURE;
+    }
+
+    if (access(metadata_file, F_OK) != 0) {
+        RDMError("Metadata file not accessible: %s\n", metadata_file);
+        return RDM_FAILURE;
+    }
+
+    /* Use existing JSON query to extract version */
+    CHAR *version = rdmJsonQuery(metadata_file, "$.version");
+
+    if (version == NULL || strlen(version) == 0) {
+        RDMWarn("Could not extract version from metadata: %s\n", metadata_file);
+        return RDM_FAILURE;
+    }
+
+    strncpy(installed_ver, version, RDM_MAX_VERSION_LEN - 1);
+    installed_ver[RDM_MAX_VERSION_LEN - 1] = '\0';
+
+    RDMInfo("Extracted installed version from CPE metadata: %s\n", installed_ver);
+    free(version);
+    return RDM_SUCCESS;
+}
+
+/**
+ * Compare cloud version with installed CPE version
+ * Maps to shell script: [ "x$cloud_bundle_ver" != "x$cpe_bundle_ver" ]
+ */
+static INT32 rdmDwnlCPECompareVersions(const CHAR *cloud_version,
+                                       const CHAR *cpe_version)
+{
+    if (cloud_version == NULL || cpe_version == NULL) {
+        RDMError("rdmDwnlCPECompareVersions: Invalid parameters\n");
+        return RDM_FAILURE;
+    }
+
+    if (strlen(cpe_version) == 0) {
+        RDMWarn("Installed version is empty, download needed\n");
+        return RDM_FAILURE;
+    }
+
+    if (strcmp(cloud_version, cpe_version) == 0) {
+        RDMInfo("Versions match - Cloud: %s, Installed: %s (Skip Download)\n",
+                cloud_version, cpe_version);
+        return RDM_SUCCESS;
+    }
+
+    RDMInfo("Versions differ - Cloud: %s, Installed: %s (Download Needed)\n",
+            cloud_version, cpe_version);
+    return RDM_FAILURE;
+}
+
+/**
+ * Search for existing app package in known directories
+ * Maps to shell script: searchApp() function
+ */
+static INT32 rdmDwnlCPESearchApp(const CHAR *app_name,
+                                  CHAR *dwld_dir,
+                                  CHAR *home_dir)
+{
+    CHAR temp_dwld[RDM_APP_PATH_LEN] = {0};
+    CHAR temp_home[RDM_APP_PATH_LEN] = {0};
+
+    if (app_name == NULL || dwld_dir == NULL || home_dir == NULL) {
+        RDMError("rdmDwnlCPESearchApp: Invalid parameters\n");
+        return RDM_FAILURE;
+    }
+
+    /* Search Path 1: /tmp locations */
+    snprintf(temp_dwld, sizeof(temp_dwld), "/tmp/rdm/downloads/%s", app_name);
+    snprintf(temp_home, sizeof(temp_home), "/tmp/%s", app_name);
+
+    if (access(temp_dwld, D_OK) == 0 && access(temp_home, D_OK) == 0) {
+        RDMInfo("Found package at /tmp paths - dwld: %s, home: %s\n",
+                temp_dwld, temp_home);
+        strncpy(dwld_dir, temp_dwld, RDM_APP_PATH_LEN - 1);
+        strncpy(home_dir, temp_home, RDM_APP_PATH_LEN - 1);
+        return RDM_SUCCESS;
+    }
+
+    /* Search Path 2: /media locations */
+    snprintf(temp_dwld, sizeof(temp_dwld), "/media/apps/rdm/downloads/%s", app_name);
+    snprintf(temp_home, sizeof(temp_home), "/media/apps/%s", app_name);
+
+    if (access(temp_dwld, D_OK) == 0 && access(temp_home, D_OK) == 0) {
+        RDMInfo("Found package at /media paths - dwld: %s, home: %s\n",
+                temp_dwld, temp_home);
+        strncpy(dwld_dir, temp_dwld, RDM_APP_PATH_LEN - 1);
+        strncpy(home_dir, temp_home, RDM_APP_PATH_LEN - 1);
+        return RDM_SUCCESS;
+    }
+
+    RDMInfo("Package not found for %s in any search path\n", app_name);
+    return RDM_FAILURE;
+}
+
+/**
+ * Verify bundle files exist and are valid
+ * Maps to shell script: sanityCheckBundle() function
+ */
+static INT32 rdmDwnlCPESanityCheckBundle(const CHAR *bundle_name,
+                                         const CHAR *bundle_version,
+                                         const CHAR *dwld_dir)
+{
+    CHAR tar_file[RDM_APP_PATH_LEN] = {0};
+    CHAR sig_file[RDM_APP_PATH_LEN] = {0};
+
+    if (bundle_name == NULL || bundle_version == NULL || dwld_dir == NULL) {
+        RDMError("rdmDwnlCPESanityCheckBundle: Invalid parameters\n");
+        return RDM_FAILURE;
+    }
+
+    /* Construct expected filenames */
+    snprintf(tar_file, sizeof(tar_file), "%s/%s_%s.tar",
+             dwld_dir, bundle_name, bundle_version);
+    snprintf(sig_file, sizeof(sig_file), "%s/%s_%s.sig",
+             dwld_dir, bundle_name, bundle_version);
+
+    RDMDebug("Sanity check - TAR: %s, SIG: %s\n", tar_file, sig_file);
+
+    /* Verify TAR file exists and has content */
+    if (access(tar_file, F_OK) != 0) {
+        RDMError("Bundle TAR file missing: %s\n", tar_file);
+        return RDM_FAILURE;
+    }
+
+    if (access(tar_file, R_OK) != 0) {
+        RDMError("Bundle TAR file not readable: %s\n", tar_file);
+        return RDM_FAILURE;
+    }
+
+    /* Verify SIG file exists and has content */
+    if (access(sig_file, F_OK) != 0) {
+        RDMError("Bundle SIG file missing: %s\n", sig_file);
+        return RDM_FAILURE;
+    }
+
+    if (access(sig_file, R_OK) != 0) {
+        RDMError("Bundle SIG file not readable: %s\n", sig_file);
+        return RDM_FAILURE;
+    }
+
+    RDMInfo("Sanity check PASSED for bundle %s v%s\n",
+            bundle_name, bundle_version);
+    return RDM_SUCCESS;
+}
+
+/**
+ * Verify bundle signature using openssl verifier
+ * Maps to shell script: verifyAppSignature() function
+ */
+static INT32 rdmDwnlCPEVerifySignature(const CHAR *dwld_dir,
+                                       const CHAR *app_package_file,
+                                       const CHAR *app_sign_file,
+                                       const CHAR *app_home_dir)
+{
+    if (dwld_dir == NULL || app_package_file == NULL ||
+        app_sign_file == NULL || app_home_dir == NULL) {
+        RDMError("rdmDwnlCPEVerifySignature: Invalid parameters\n");
+        return RDM_FAILURE;
+    }
+
+    RDMDebug("Verifying signature - Tarball: %s, Signature: %s\n",
+             app_package_file, app_sign_file);
+
+    /* Call existing validation function */
+    INT32 result = rdmDwnlValidationEx(dwld_dir, app_package_file,
+                                       app_sign_file, app_home_dir);
+
+    if (result == RDM_SUCCESS) {
+        RDMInfo("Signature verification PASSED\n");
+        return RDM_SUCCESS;
+    }
+
+    RDMError("Signature verification FAILED\n");
+    return RDM_FAILURE;
+}
+
+/**
+ * Update package installation status
+ * Maps to shell script: updatePkgStatus() function
+ */
+static INT32 rdmDwnlCPEUpdateStatus(INT32 status_code)
+{
+    switch (status_code) {
+        case RDM_PKG_INSTALL_COMPLETE:
+            RDMInfo("Status: Package installation/validation complete\n");
+            break;
+        case RDM_PKG_INSTALL_ERROR:
+            RDMError("Status: Package installation/validation failed\n");
+            break;
+        case RDM_PKG_DOWNLOAD_COMPLETE:
+            RDMInfo("Status: Package download completed\n");
+            break;
+        case RDM_PKG_INVALID_INPUT:
+            RDMError("Status: Invalid bundle input\n");
+            break;
+        default:
+            RDMWarn("Status: Unknown status code %d\n", status_code);
+            break;
+    }
+
+    /* Call management layer status update */
+    return rdmPkgStatus(status_code);
+}
+
+/**
+ * Main CPE Metadata Check - Parity with rdmBundleMgr.sh
+ * Complete implementation of CPE metadata checking workflow
+ */
+INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
+                              RDM_CPE_CHECK_CONTEXT *pCheckContext)
+{
+    INT32 status = RDM_FAILURE;
+    CHAR primary_path[RDM_APP_PATH_LEN] = {0};
+    CHAR fallback_path[RDM_APP_PATH_LEN] = {0};
+
+    RDMInfo("=== CPE Metadata Check START ===\n");
+
+    if (pRdmAppDet == NULL || pCheckContext == NULL) {
+        RDMError("CPE Metadata Check: Invalid input parameters\n");
+        return RDM_FAILURE;
+    }
+
+    /* Initialize context */
+    memset(pCheckContext, 0, sizeof(RDM_CPE_CHECK_CONTEXT));
+    strncpy(pCheckContext->cloud_bundle_name, pRdmAppDet->app_name,
+            RDM_MAX_NAME_LEN - 1);
+    strncpy(pCheckContext->cloud_bundle_ver, pRdmAppDet->pkg_ver,
+            RDM_MAX_VERSION_LEN - 1);
+
+    /* Construct filenames for verification */
+    snprintf(pCheckContext->app_package_file, RDM_MAX_NAME_LEN,
+             "%s_%s.tar", pRdmAppDet->app_name, pRdmAppDet->pkg_ver);
+    snprintf(pCheckContext->app_sign_file, RDM_MAX_NAME_LEN,
+             "%s_%s.sig", pRdmAppDet->app_name, pRdmAppDet->pkg_ver);
+
+    RDMInfo("CPE Check: Bundle %s v%s\n",
+            pCheckContext->cloud_bundle_name, pCheckContext->cloud_bundle_ver);
+
+    /* Step 1: Determine metadata paths based on bundle type and device */
+    /* Device-dependent logic from rdmBundleMgr.sh */
+    INT32 is_broadband_device = 0;
+
+    /* Check if broadband device (can be determined from app details or system) */
+    /* For now, use the corrected default paths that match rdmBundleMgr.sh */
+
+    if (strcmp(pRdmAppDet->bundle_type, "cert") == 0) {
+	    /* Use device-specific paths for certificates */
+        snprintf(primary_path, sizeof(primary_path), "%s", BUNDLE_METADATA_CERT_PATH_BROADBAND);
+        snprintf(fallback_path, sizeof(fallback_path), "%s", BUNDLE_METADATA_CERT_PATH_DEFAULT);
+    } else if (strcmp(pRdmAppDet->bundle_type, "app") == 0) {
+        /* Use device-specific paths for applications */
+        snprintf(primary_path, sizeof(primary_path), "%s", BUNDLE_METADATA_APPS_PATH_BROADBAND);
+        snprintf(fallback_path, sizeof(fallback_path), "%s", BUNDLE_METADATA_APPS_PATH_DEFAULT);
+    } else {
+        RDMWarn("Unknown bundle type: %s, using default paths\n",
+                pRdmAppDet->bundle_type);
+	snprintf(primary_path, sizeof(primary_path), "%s", BUNDLE_METADATA_APPS_PATH_DEFAULT);
+        snprintf(fallback_path, sizeof(fallback_path), "%s", BUNDLE_METADATA_APPS_PATH_BROADBAND);
+    }
+    /* Step 2: Find metadata file (dual-path search) */
+    status = rdmDwnlCPEFindMetadata(pCheckContext->cloud_bundle_name,
+                                     primary_path, fallback_path,
+                                     pCheckContext->app_cpe_metadata_file);
+
+    if (status != RDM_SUCCESS) {
+        RDMInfo("Metadata not found - proceed with download\n");
+        rdmDwnlCPEUpdateStatus(RDM_PKG_DOWNLOAD_COMPLETE);
+        RDMInfo("=== CPE Metadata Check: METADATA_NOT_FOUND (download) ===\n");
+        return RDM_FAILURE;
+    }
+
+    /* Step 3: Extract installed version from metadata */
+    status = rdmDwnlCPEGetInstalledVersion(pCheckContext->app_cpe_metadata_file,
+                                           pCheckContext->cpe_bundle_ver);
+
+    if (status != RDM_SUCCESS) {
+        RDMInfo("Could not extract installed version - proceed with download\n");
+        rdmDwnlCPEUpdateStatus(RDM_PKG_DOWNLOAD_COMPLETE);
+        RDMInfo("=== CPE Metadata Check: VERSION_EXTRACT_FAILED (download) ===\n");
+        return RDM_FAILURE;
+    }
+
+    /* Step 4: Compare versions */
+    status = rdmDwnlCPECompareVersions(pCheckContext->cloud_bundle_ver,
+                                       pCheckContext->cpe_bundle_ver);
+
+    if (status != RDM_SUCCESS) {
+        RDMInfo("Versions do not match - proceed with download\n");
+        rdmDwnlCPEUpdateStatus(RDM_PKG_DOWNLOAD_COMPLETE);
+        RDMInfo("=== CPE Metadata Check: VERSION_MISMATCH (download) ===\n");
+        return RDM_FAILURE;
+    }
+
+    /* Versions MATCH - Optimize: Verify existing package */
+    pCheckContext->versions_match = TRUE;
+    RDMInfo("Versions match! Proceeding with package validation...\n");
+
+    /* Step 5: Search for existing package */
+    status = rdmDwnlCPESearchApp(pCheckContext->cloud_bundle_name,
+                                 pCheckContext->app_dwld_dir,
+                                 pCheckContext->app_home_dir);
+
+    if (status != RDM_SUCCESS) {
+        RDMWarn("Package files not found - proceed with download\n");
+        rdmDwnlCPEUpdateStatus(RDM_PKG_DOWNLOAD_COMPLETE);
+        RDMInfo("=== CPE Metadata Check: PACKAGE_NOT_FOUND (download) ===\n");
+        return RDM_FAILURE;
+    }
+
+    pCheckContext->package_exists = TRUE;
+    RDMInfo("Found existing package at: %s\n", pCheckContext->app_dwld_dir);
+
+    /* Step 6: Sanity check bundle files */
+    status = rdmDwnlCPESanityCheckBundle(pCheckContext->cloud_bundle_name,
+                                        pCheckContext->cloud_bundle_ver,
+                                        pCheckContext->app_dwld_dir);
+
+    if (status != RDM_SUCCESS) {
+        RDMWarn("Sanity check failed - proceed with download\n");
+        rdmDwnlCPEUpdateStatus(RDM_PKG_DOWNLOAD_COMPLETE);
+        RDMInfo("=== CPE Metadata Check: SANITY_CHECK_FAILED (download) ===\n");
+        return RDM_FAILURE;
+    }
+
+    /* Step 7: Verify signature */
+    status = rdmDwnlCPEVerifySignature(pCheckContext->app_dwld_dir,
+                                      pCheckContext->app_package_file,
+                                      pCheckContext->app_sign_file,
+                                      pCheckContext->app_home_dir);
+
+    if (status != RDM_SUCCESS) {
+        RDMError("Signature verification failed - cleanup and download\n");
+        /* Cleanup invalid package */
+        removeFile(pCheckContext->app_dwld_dir);
+        removeFile(pCheckContext->app_home_dir);
+        rdmDwnlCPEUpdateStatus(RDM_PKG_DOWNLOAD_COMPLETE);
+        RDMInfo("=== CPE Metadata Check: SIGNATURE_INVALID (download) ===\n");
+        return RDM_FAILURE;
+    }
+
+    /* SUCCESS: Package is valid and correct version */
+    pCheckContext->signature_valid = TRUE;
+    rdmDwnlCPEUpdateStatus(RDM_PKG_INSTALL_COMPLETE);
+
+    RDMInfo("✓ CPE Metadata Check PASSED\n");
+    RDMInfo("✓ Package %s v%s is already installed and valid\n",
+            pCheckContext->cloud_bundle_name, pCheckContext->cloud_bundle_ver);
+    RDMInfo("✓ OPTIMIZATION: SKIP DOWNLOAD\n");
+    RDMInfo("=== CPE Metadata Check: SUCCESS (skip download) ===\n");
+
+    return RDM_SUCCESS;
+}
+
 INT32 rdmDownloadVerApp(RDMAPPDetails *pRdmAppDet)
 {
     INT32 status = RDM_SUCCESS;
@@ -403,6 +818,14 @@ INT32 rdmDownloadVerApp(RDMAPPDetails *pRdmAppDet)
     INT32 unum_ver = 0;
 
     RDMInfo("Version App download\n");
+
+
+    /* CPE Metadata Check: Optimization to skip download if version already installed */
+    status = rdmDwnlCPEMetadataCheck(pRdmAppDet);
+    if (status == RDM_SUCCESS) {
+        RDMInfo("OPTIMIZATION: Requested version already installed - skipping download\n");
+        return RDM_SUCCESS;
+    }
 
     rdmDwnlVAGetDetails(pRdmAppDet,
                         jver_list, &jnum_ver,

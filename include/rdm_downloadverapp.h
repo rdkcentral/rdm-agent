@@ -27,5 +27,52 @@
 /* Bundle metadata paths */
 #define BUNDLE_METADATA_CERT_PATH "/opt/certs/metadata"
 #define BUNDLE_METADATA_APPS_PATH "/opt/apps/metadata"
+#define BUNDLE_METADATA_CERT_PATH_BROADBAND "/nvram/etc/certs"
+#define BUNDLE_METADATA_APPS_PATH_BROADBAND "/nvram/etc/apps"
+#define BUNDLE_METADATA_CERT_PATH_DEFAULT "/media/apps/etc/certs"
+#define BUNDLE_METADATA_APPS_PATH_DEFAULT "/media/apps/etc/apps"
 
+/* CPE Metadata Check Constants */
+#define RDM_MAX_NAME_LEN 256
+#define RDM_MAX_VERSION_LEN 64
+
+/* CPE metadata check context */
+typedef struct {
+    CHAR cloud_bundle_name[RDM_MAX_NAME_LEN];
+    CHAR cloud_bundle_ver[RDM_MAX_VERSION_LEN];
+    CHAR cpe_bundle_ver[RDM_MAX_VERSION_LEN];
+    CHAR app_cpe_metadata_file[RDM_APP_PATH_LEN];
+    CHAR app_package_file[RDM_MAX_NAME_LEN];
+    CHAR app_sign_file[RDM_MAX_NAME_LEN];
+    CHAR app_dwld_dir[RDM_APP_PATH_LEN];
+    CHAR app_home_dir[RDM_APP_PATH_LEN];
+    INT32 versions_match;
+    INT32 package_exists;
+    INT32 signature_valid;
+} RDM_CPE_CHECK_CONTEXT;
+
+/**
+ * CPE Metadata Check - Main Orchestration Function
+ * Parity with rdmBundleMgr.sh CPE metadata check workflow
+ *
+ * Decision tree:
+ * 1. Find metadata file (dual-path search)
+ * 2. Extract installed version from metadata
+ * 3. Compare with cloud version
+ * 4. IF MATCH:
+ *    a. Search for existing package files
+ *    b. Sanity check bundle files
+ *    c. Verify signature
+ *    d. Report success
+ *    e. RETURN: RDM_SUCCESS (optimization: skip download)
+ * 5. ELSE:
+ *    - RETURN: RDM_FAILURE (proceed with download)
+ *
+ * @param pRdmAppDet       - App details (name, version, bundle_type)
+ * @param pCheckContext    - OUT: Check result details
+ * @return RDM_SUCCESS if versions match and package is valid (skip download)
+ *         RDM_FAILURE if versions differ or package invalid (proceed download)
+ */
+INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
+                              RDM_CPE_CHECK_CONTEXT *pCheckContext);
 #endif //_RDM_DOWNLOADVERAPP_H_
