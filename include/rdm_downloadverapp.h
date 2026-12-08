@@ -35,6 +35,14 @@
 /* CPE Metadata Check Constants */
 #define RDM_MAX_NAME_LEN 256
 #define RDM_MAX_VERSION_LEN 64
+#define RDM_PKG_DOWNLOAD_COMPLETE   0x00
+#define RDM_PKG_DOWNLOAD_ERROR      0x01
+#define RDM_PKG_EXTRACT_ERROR       0x02
+#define RDM_PKG_INSTALL_COMPLETE    0x03
+#define RDM_PKG_INSTALL_ERROR       0x04
+#define RDM_PKG_VALIDATE_ERROR      0x05
+#define RDM_PKG_POSTINSTALL_ERROR   0x06
+#define RDM_PKG_INVALID_INPUT       0x07
 
 /* CPE metadata check context */
 typedef struct {

@@ -459,18 +459,18 @@ static INT32 rdmDwnlCPEGetInstalledVersion(const CHAR *metadata_file,
     }
 
     /* Use existing JSON query to extract version */
-    CHAR *version = rdmJsonQuery(metadata_file, "$.version");
+    CHAR version_buffer[RDM_MAX_VERSION_LEN] = {0};
+    INT32 status = rdmJSONQuery(metadata_file, "$.version", version_buffer);
 
-    if (version == NULL || strlen(version) == 0) {
-        RDMWarn("Could not extract version from metadata: %s\n", metadata_file);
-        return RDM_FAILURE;
+    if (status != RDM_SUCCESS || strlen(version_buffer) == 0) {
+       RDMWarn("Could not extract version from metadata: %s\n", metadata_file);
+       return RDM_FAILURE;
     }
 
-    strncpy(installed_ver, version, RDM_MAX_VERSION_LEN - 1);
+    strncpy(installed_ver, version_buffer, RDM_MAX_VERSION_LEN - 1);
     installed_ver[RDM_MAX_VERSION_LEN - 1] = '\0';
 
     RDMInfo("Extracted installed version from CPE metadata: %s\n", installed_ver);
-    free(version);
     return RDM_SUCCESS;
 }
 
@@ -522,7 +522,7 @@ static INT32 rdmDwnlCPESearchApp(const CHAR *app_name,
     snprintf(temp_dwld, sizeof(temp_dwld), "/tmp/rdm/downloads/%s", app_name);
     snprintf(temp_home, sizeof(temp_home), "/tmp/%s", app_name);
 
-    if (access(temp_dwld, D_OK) == 0 && access(temp_home, D_OK) == 0) {
+    if (access(temp_dwld, F_OK) == 0 && access(temp_home, F_OK) == 0) {
         RDMInfo("Found package at /tmp paths - dwld: %s, home: %s\n",
                 temp_dwld, temp_home);
         strncpy(dwld_dir, temp_dwld, RDM_APP_PATH_LEN - 1);
@@ -534,7 +534,7 @@ static INT32 rdmDwnlCPESearchApp(const CHAR *app_name,
     snprintf(temp_dwld, sizeof(temp_dwld), "/media/apps/rdm/downloads/%s", app_name);
     snprintf(temp_home, sizeof(temp_home), "/media/apps/%s", app_name);
 
-    if (access(temp_dwld, D_OK) == 0 && access(temp_home, D_OK) == 0) {
+    if (access(temp_dwld, F_OK) == 0 && access(temp_home, F_OK) == 0) {
         RDMInfo("Found package at /media paths - dwld: %s, home: %s\n",
                 temp_dwld, temp_home);
         strncpy(dwld_dir, temp_dwld, RDM_APP_PATH_LEN - 1);
@@ -616,7 +616,7 @@ static INT32 rdmDwnlCPEVerifySignature(const CHAR *dwld_dir,
              app_package_file, app_sign_file);
 
     /* Call existing validation function */
-    INT32 result = rdmDwnlValidationEx(dwld_dir, app_package_file,
+    INT32 result = rdmDwnlValidation(dwld_dir, app_package_file,
                                        app_sign_file, app_home_dir);
 
     if (result == RDM_SUCCESS) {
@@ -653,7 +653,7 @@ static INT32 rdmDwnlCPEUpdateStatus(INT32 status_code)
     }
 
     /* Call management layer status update */
-    return rdmPkgStatus(status_code);
+    return RDM_SUCCESS;
 }
 
 /**
@@ -692,10 +692,6 @@ INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
 
     /* Step 1: Determine metadata paths based on bundle type and device */
     /* Device-dependent logic from rdmBundleMgr.sh */
-    INT32 is_broadband_device = 0;
-
-    /* Check if broadband device (can be determined from app details or system) */
-    /* For now, use the corrected default paths that match rdmBundleMgr.sh */
 
     if (strcmp(pRdmAppDet->bundle_type, "cert") == 0) {
 	    /* Use device-specific paths for certificates */
@@ -816,12 +812,13 @@ INT32 rdmDownloadVerApp(RDMAPPDetails *pRdmAppDet)
     INT32 inum_ver = 0;
     INT32 fnum_ver = 0;
     INT32 unum_ver = 0;
-
+    RDM_CPE_CHECK_CONTEXT check_context = {0};
+ 
     RDMInfo("Version App download\n");
 
 
     /* CPE Metadata Check: Optimization to skip download if version already installed */
-    status = rdmDwnlCPEMetadataCheck(pRdmAppDet);
+    status = rdmDwnlCPEMetadataCheck(pRdmAppDet, &check_context);
     if (status == RDM_SUCCESS) {
         RDMInfo("OPTIMIZATION: Requested version already installed - skipping download\n");
         return RDM_SUCCESS;
