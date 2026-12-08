@@ -447,6 +447,11 @@ int main(int argc, char* argv[])
             pApp_det->is_oss   = is_oss;
 
             /* Update the app paths */
+#ifdef IARMBUS_SUPPORT
+            is_broadband = 0;
+#else
+            is_broadband = 1;
+#endif
             ret = rdmUpdateAppDetails(prdmHandle, pApp_det, is_broadband);
             if(ret) {
                 RDMError("Failed to get downloadpath for index %d\n", idx);
