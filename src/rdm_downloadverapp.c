@@ -23,6 +23,7 @@
 #include "rdm_download.h"
 #include "rdm_downloadutils.h"
 #include "rdm_downloadverapp.h"
+#include "rdm_openssl.h"
 #include <unistd.h>
 #ifndef GTEST_ENABLE
 #include <system_utils.h>
@@ -606,6 +607,14 @@ static INT32 rdmDwnlCPEVerifySignature(const CHAR *dwld_dir,
                                        const CHAR *app_sign_file,
                                        const CHAR *app_home_dir)
 {
+    CHAR full_package_path[RDM_MAX_PATH_LEN] = {0};
+    CHAR full_sign_path[RDM_MAX_PATH_LEN] = {0};
+    UINT8 *kms_pub_key = NULL;
+    size_t kms_pub_key_len = 0;
+    CHAR reply_msg[REPLY_MSG_LEN] = {0};
+    INT32 reply_msg_len = REPLY_MSG_LEN;
+    INT32 result = RDM_FAILURE;
+
     if (dwld_dir == NULL || app_package_file == NULL ||
         app_sign_file == NULL || app_home_dir == NULL) {
         RDMError("rdmDwnlCPEVerifySignature: Invalid parameters\n");
@@ -615,16 +624,46 @@ static INT32 rdmDwnlCPEVerifySignature(const CHAR *dwld_dir,
     RDMDebug("Verifying signature - Tarball: %s, Signature: %s\n",
              app_package_file, app_sign_file);
 
-    /* Call existing validation function */
-    INT32 result = rdmDwnlValidation(dwld_dir, app_package_file,
-                                       app_sign_file, app_home_dir);
+    snprintf(full_package_path, RDM_MAX_PATH_LEN - 1, 
+             "%s/%s", dwld_dir, app_package_file);
+    snprintf(full_sign_path, RDM_MAX_PATH_LEN - 1, 
+             "%s/%s", dwld_dir, app_sign_file);
+
+    // Verify files are readable
+    if (access(full_package_path, R_OK) != 0) {
+        RDMError("Package file not readable: %s\n", full_package_path);
+        return RDM_FAILURE;
+    }
+
+    if (access(full_sign_path, R_OK) != 0) {
+        RDMError("Signature file not readable: %s\n", full_sign_path);
+        return RDM_FAILURE;
+    }
+
+    // Retrieve KMS public key
+    if (rdmDecryptKey(&kms_pub_key, &kms_pub_key_len) != 0) {
+        RDMError("Unable to retrieve KMS public key\n");
+        return RDM_FAILURE;
+    }
+
+    // Initialize SSL library
+    rdmInitSslLib();
+
+    // Verify signature using openssl function
+    result = rdmOpensslRsafileSignatureVerify(full_package_path, -1,
+                                             full_sign_path,
+                                             kms_pub_key, kms_pub_key_len,
+                                             reply_msg, &reply_msg_len);
+
+    // Cleanup public key
+    rdmFreeKmsPubKey(&kms_pub_key, kms_pub_key_len);
 
     if (result == RDM_SUCCESS) {
         RDMInfo("Signature verification PASSED\n");
         return RDM_SUCCESS;
     }
 
-    RDMError("Signature verification FAILED\n");
+    RDMError("Signature verification FAILED: %s\n", reply_msg);
     return RDM_FAILURE;
 }
 
