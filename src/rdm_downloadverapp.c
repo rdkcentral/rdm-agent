@@ -607,8 +607,8 @@ static INT32 rdmDwnlCPEVerifySignature(const CHAR *dwld_dir,
                                        const CHAR *app_sign_file,
                                        const CHAR *app_home_dir)
 {
-    CHAR full_package_path[RDM_MAX_PATH_LEN] = {0};
-    CHAR full_sign_path[RDM_MAX_PATH_LEN] = {0};
+    CHAR full_package_path[RDM_APP_PATH_LEN] = {0};
+    CHAR full_sign_path[RDM_APP_PATH_LEN] = {0};
     UINT8 *kms_pub_key = NULL;
     size_t kms_pub_key_len = 0;
     CHAR reply_msg[REPLY_MSG_LEN] = {0};
@@ -624,9 +624,9 @@ static INT32 rdmDwnlCPEVerifySignature(const CHAR *dwld_dir,
     RDMDebug("Verifying signature - Tarball: %s, Signature: %s\n",
              app_package_file, app_sign_file);
 
-    snprintf(full_package_path, RDM_MAX_PATH_LEN - 1, 
+    snprintf(full_package_path, RDM_APP_PATH_LEN - 1, 
              "%s/%s", dwld_dir, app_package_file);
-    snprintf(full_sign_path, RDM_MAX_PATH_LEN - 1, 
+    snprintf(full_sign_path, RDM_APP_PATH_LEN - 1, 
              "%s/%s", dwld_dir, app_sign_file);
 
     // Verify files are readable
