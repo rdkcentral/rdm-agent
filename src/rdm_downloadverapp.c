@@ -414,6 +414,7 @@ static INT32 rdmDwnlCPEFindMetadata(const CHAR *app_name,
                                      CHAR *metadata_file)
 {
     CHAR temp_path[RDM_APP_PATH_LEN] = {0};
+    int ret = 0;
 
     if (app_name == NULL || metadata_file == NULL) {
         RDMError("rdmDwnlCPEFindMetadata: Invalid parameters\n");
@@ -427,8 +428,13 @@ static INT32 rdmDwnlCPEFindMetadata(const CHAR *app_name,
     }
  
     /* Try primary path */
-    snprintf(temp_path, sizeof(temp_path), "%s/%s_package.json",
-             primary_path, app_name);
+    ret = snprintf(temp_path, sizeof(temp_path), "%s/%s_package.json",
+                   primary_path, app_name);
+    
+    if (ret < 0 || ret >= (int)sizeof(temp_path)) {
+        RDMError("Metadata path truncated for primary path\n");
+        return RDM_FAILURE;
+    }
 
     if (access(temp_path, F_OK) == 0) {
         RDMInfo("CPE Metadata found in primary path: %s\n", temp_path);
@@ -440,8 +446,13 @@ static INT32 rdmDwnlCPEFindMetadata(const CHAR *app_name,
     RDMDebug("Metadata not found in primary path: %s\n", temp_path);
 
     /* Try fallback path */
-    snprintf(temp_path, sizeof(temp_path), "%s/%s_package.json",
-             fallback_path, app_name);
+    ret = snprintf(temp_path, sizeof(temp_path), "%s/%s_package.json",
+                   fallback_path, app_name);
+    
+    if (ret < 0 || ret >= (int)sizeof(temp_path)) {
+        RDMError("Metadata path truncated for fallback path\n");
+        return RDM_FAILURE;
+    }
 
     if (access(temp_path, F_OK) == 0) {
         RDMInfo("CPE Metadata found in fallback path: %s\n", temp_path);
@@ -525,6 +536,7 @@ static INT32 rdmDwnlCPESearchApp(const CHAR *app_name,
 {
     CHAR temp_dwld[RDM_APP_PATH_LEN] = {0};
     CHAR temp_home[RDM_APP_PATH_LEN] = {0};
+    int ret = 0;
 
     if (app_name == NULL || dwld_dir == NULL || home_dir == NULL) {
         RDMError("rdmDwnlCPESearchApp: Invalid parameters\n");
@@ -546,8 +558,17 @@ static INT32 rdmDwnlCPESearchApp(const CHAR *app_name,
     }
 
     /* Search Path 1: /tmp locations */
-    snprintf(temp_dwld, sizeof(temp_dwld), "/tmp/rdm/downloads/%s", app_name);
-    snprintf(temp_home, sizeof(temp_home), "/tmp/%s", app_name);
+    ret = snprintf(temp_dwld, sizeof(temp_dwld), "/tmp/rdm/downloads/%s", app_name);
+    if (ret < 0 || ret >= (int)sizeof(temp_dwld)) {
+        RDMError("Download path truncated for /tmp\n");
+        return RDM_FAILURE;
+    }
+    
+    ret = snprintf(temp_home, sizeof(temp_home), "/tmp/%s", app_name);
+    if (ret < 0 || ret >= (int)sizeof(temp_home)) {
+        RDMError("Home path truncated for /tmp\n");
+        return RDM_FAILURE;
+    }
 
     if (access(temp_dwld, F_OK) == 0 && access(temp_home, F_OK) == 0) {
         RDMInfo("Found package at /tmp paths - dwld: %s, home: %s\n",
@@ -558,8 +579,17 @@ static INT32 rdmDwnlCPESearchApp(const CHAR *app_name,
     }
 
     /* Search Path 2: /media locations */
-    snprintf(temp_dwld, sizeof(temp_dwld), "/media/apps/rdm/downloads/%s", app_name);
-    snprintf(temp_home, sizeof(temp_home), "/media/apps/%s", app_name);
+    ret = snprintf(temp_dwld, sizeof(temp_dwld), "/media/apps/rdm/downloads/%s", app_name);
+    if (ret < 0 || ret >= (int)sizeof(temp_dwld)) {
+        RDMError("Download path truncated for /media\n");
+        return RDM_FAILURE;
+    }
+    
+    ret = snprintf(temp_home, sizeof(temp_home), "/media/apps/%s", app_name);
+    if (ret < 0 || ret >= (int)sizeof(temp_home)) {
+        RDMError("Home path truncated for /media\n");
+        return RDM_FAILURE;
+    }
 
     if (access(temp_dwld, F_OK) == 0 && access(temp_home, F_OK) == 0) {
         RDMInfo("Found package at /media paths - dwld: %s, home: %s\n",
@@ -583,6 +613,7 @@ static INT32 rdmDwnlCPESanityCheckBundle(const CHAR *bundle_name,
 {
     CHAR tar_file[RDM_APP_PATH_LEN] = {0};
     CHAR sig_file[RDM_APP_PATH_LEN] = {0};
+    int ret = 0;
 
     if (bundle_name == NULL || bundle_version == NULL || dwld_dir == NULL) {
         RDMError("rdmDwnlCPESanityCheckBundle: Invalid parameters\n");
@@ -614,11 +645,19 @@ static INT32 rdmDwnlCPESanityCheckBundle(const CHAR *bundle_name,
     }
 
     /* Construct expected filenames */
-    snprintf(tar_file, sizeof(tar_file), "%s/%s_%s.tar",
-             dwld_dir, bundle_name, bundle_version);
-    snprintf(sig_file, sizeof(sig_file), "%s/%s_%s.sig",
-             dwld_dir, bundle_name, bundle_version);
+    ret = snprintf(tar_file, sizeof(tar_file), "%s/%s_%s.tar",
+                   dwld_dir, bundle_name, bundle_version);
+    if (ret < 0 || ret >= (int)sizeof(tar_file)) {
+        RDMError("TAR file path truncated\n");
+        return RDM_FAILURE;
+    }
 
+    ret = snprintf(sig_file, sizeof(sig_file), "%s/%s_%s.sig",
+                   dwld_dir, bundle_name, bundle_version);
+    if (ret < 0 || ret >= (int)sizeof(sig_file)) {
+        RDMError("SIG file path truncated\n");
+        return RDM_FAILURE;
+    }
     RDMDebug("Sanity check - TAR: %s, SIG: %s\n", tar_file, sig_file);
 
     /* Verify TAR file exists and has content */
@@ -664,6 +703,7 @@ static INT32 rdmDwnlCPEVerifySignature(const CHAR *dwld_dir,
     CHAR reply_msg[REPLY_MSG_LEN] = {0};
     INT32 reply_msg_len = REPLY_MSG_LEN;
     INT32 result = RDM_FAILURE;
+    int ret = 0;
 
     if (dwld_dir == NULL || app_package_file == NULL ||
         app_sign_file == NULL || app_home_dir == NULL) {
@@ -689,10 +729,20 @@ static INT32 rdmDwnlCPEVerifySignature(const CHAR *dwld_dir,
              app_package_file, app_sign_file);
 
     // Build full paths
-    snprintf(full_package_path, sizeof(full_package_path), 
-             "%s/%s", dwld_dir, app_package_file);
-    snprintf(full_sign_path, sizeof(full_sign_path), 
-             "%s/%s", dwld_dir, app_sign_file);
+    ret = snprintf(full_package_path, sizeof(full_package_path), 
+                   "%s/%s", dwld_dir, app_package_file);
+
+    if (ret < 0 || ret >= (int)sizeof(full_package_path)) {
+        RDMError("Package path truncated\n");
+        return RDM_FAILURE;
+    }
+    
+    ret = snprintf(full_sign_path, sizeof(full_sign_path), 
+                   "%s/%s", dwld_dir, app_sign_file);
+    if (ret < 0 || ret >= (int)sizeof(full_sign_path)) {
+        RDMError("Sign path truncated\n");
+        return RDM_FAILURE;
+    }
 
     // Verify files are readable
     if (access(full_package_path, R_OK) != 0) {
@@ -772,6 +822,7 @@ INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
     CHAR fallback_path[RDM_APP_PATH_LEN] = {0};
     CHAR temp_package_file[RDM_APP_PATH_LEN] = {0};
     CHAR temp_sign_file[RDM_APP_PATH_LEN] = {0};
+    int ret = 0;
 
     RDMInfo("=== CPE Metadata Check START ===\n");
 
@@ -793,11 +844,19 @@ INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
         RDMError("app_name or pkg_ver too long for filename construction\n");
         return RDM_FAILURE;
     }
+    ret = snprintf(temp_package_file, sizeof(temp_package_file),
+                   "%s_%s.tar", pRdmAppDet->app_name, pRdmAppDet->pkg_ver);
+    if (ret < 0 || ret >= (int)sizeof(temp_package_file)) {
+        RDMError("Package filename truncated\n");
+        return RDM_FAILURE;
+    }
 
-    snprintf(temp_package_file, sizeof(temp_package_file),
-             "%s_%s.tar", pRdmAppDet->app_name, pRdmAppDet->pkg_ver);
-    snprintf(temp_sign_file, sizeof(temp_sign_file),
-             "%s_%s.sig", pRdmAppDet->app_name, pRdmAppDet->pkg_ver);
+    ret = snprintf(temp_sign_file, sizeof(temp_sign_file),
+                   "%s_%s.sig", pRdmAppDet->app_name, pRdmAppDet->pkg_ver);
+    if (ret < 0 || ret >= (int)sizeof(temp_sign_file)) {
+        RDMError("Sign filename truncated\n");
+        return RDM_FAILURE;
+    }
     
     strncpy(pCheckContext->app_package_file, temp_package_file, RDM_MAX_NAME_LEN - 1);
     pCheckContext->app_package_file[RDM_MAX_NAME_LEN - 1] = '\0';
