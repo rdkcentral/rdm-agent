@@ -47,6 +47,12 @@ static INT32 rdmDwnlVAResolveMetadata(const RDMAPPDetails *pRdmAppDet,
      return RDM_FAILURE;
     }
 
+    // Validate app_name length
+    if (strlen(pRdmAppDet->app_name) >= RDM_APP_PATH_LEN) {
+        RDMError("app_name too long for metadata path\n");
+        return RDM_FAILURE;
+    }
+
     CHAR temp_path[RDM_APP_PATH_LEN] = {0};
 
     RDMInfo("Checking Metadata for %s Bundles in %s\n", bundle_desc, bundle_metadata_path);
@@ -414,6 +420,12 @@ static INT32 rdmDwnlCPEFindMetadata(const CHAR *app_name,
         return RDM_FAILURE;
     }
 
+    // Validate app_name length
+    if (strlen(app_name) >= RDM_APP_PATH_LEN) {
+        RDMError("app_name too long for metadata path\n");
+        return RDM_FAILURE;
+    }
+ 
     /* Try primary path */
     snprintf(temp_path, sizeof(temp_path), "%s/%s_package.json",
              primary_path, app_name);
@@ -519,6 +531,20 @@ static INT32 rdmDwnlCPESearchApp(const CHAR *app_name,
         return RDM_FAILURE;
     }
 
+    // Validate input length to prevent buffer overflow
+    // Longest format: "/media/apps/rdm/downloads/APPNAME" (27 + 255 = 282 bytes needed)
+    if (strlen(app_name) >= RDM_APP_PATH_LEN) {
+        RDMError("app_name too long\n");
+        return RDM_FAILURE;
+    }
+
+    // Check if any path construction would exceed buffer
+    // "/tmp/rdm/downloads/" = 20 chars + app_name + null = 21 + strlen(app_name)
+    if (strlen(app_name) + 21 >= RDM_APP_PATH_LEN) {
+        RDMError("app_name too long for search path construction\n");
+        return RDM_FAILURE;
+    }
+
     /* Search Path 1: /tmp locations */
     snprintf(temp_dwld, sizeof(temp_dwld), "/tmp/rdm/downloads/%s", app_name);
     snprintf(temp_home, sizeof(temp_home), "/tmp/%s", app_name);
@@ -560,6 +586,30 @@ static INT32 rdmDwnlCPESanityCheckBundle(const CHAR *bundle_name,
 
     if (bundle_name == NULL || bundle_version == NULL || dwld_dir == NULL) {
         RDMError("rdmDwnlCPESanityCheckBundle: Invalid parameters\n");
+        return RDM_FAILURE;
+    }
+
+    // Validate input lengths to prevent buffer overflow
+    // Format: dwld_dir + "/" + bundle_name + "_" + bundle_version + ".tar"
+    if (strlen(bundle_name) >= RDM_APP_PATH_LEN) {
+        RDMError("bundle_name path too long\n");
+        return RDM_FAILURE;
+    }
+    if (strlen(bundle_version) >= RDM_APP_PATH_LEN) {
+        RDMError("bundle_version path too long\n");
+        return RDM_FAILURE;
+    }
+    if (strlen(dwld_dir) >= RDM_APP_PATH_LEN) {
+        RDMError("dwld_dir path too long\n");
+        return RDM_FAILURE;
+    }
+    
+    // Calculate actual space needed: dwld_dir + "/" + bundle_name + "_" + bundle_version + ".tar"
+    // Need: strlen(dwld_dir) + 1 + strlen(bundle_name) + 1 + strlen(bundle_version) + 4 + 1
+    size_t needed = strlen(dwld_dir) + strlen(bundle_name) + strlen(bundle_version) + 7;
+    if (needed >= RDM_APP_PATH_LEN) {
+        RDMError("Combined path too long for buffer (need %zu, have %d)\n", 
+                 needed, RDM_APP_PATH_LEN);
         return RDM_FAILURE;
     }
 
@@ -621,12 +671,27 @@ static INT32 rdmDwnlCPEVerifySignature(const CHAR *dwld_dir,
         return RDM_FAILURE;
     }
 
+    // Validate input lengths to prevent buffer overflow
+    if (strlen(dwld_dir) >= RDM_APP_PATH_LEN) {
+        RDMError("dwld_dir path too long\n");
+        return RDM_FAILURE;
+    }
+    if (strlen(app_package_file) >= RDM_APP_PATH_LEN) {
+        RDMError("app_package_file path too long\n");
+        return RDM_FAILURE;
+    }
+    if (strlen(app_sign_file) >= RDM_APP_PATH_LEN) {
+        RDMError("app_sign_file path too long\n");
+        return RDM_FAILURE;
+    }
+
     RDMDebug("Verifying signature - Tarball: %s, Signature: %s\n",
              app_package_file, app_sign_file);
 
-    snprintf(full_package_path, RDM_APP_PATH_LEN - 1, 
+    // Build full paths
+    snprintf(full_package_path, sizeof(full_package_path), 
              "%s/%s", dwld_dir, app_package_file);
-    snprintf(full_sign_path, RDM_APP_PATH_LEN - 1, 
+    snprintf(full_sign_path, sizeof(full_sign_path), 
              "%s/%s", dwld_dir, app_sign_file);
 
     // Verify files are readable
@@ -705,6 +770,8 @@ INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
     INT32 status = RDM_FAILURE;
     CHAR primary_path[RDM_APP_PATH_LEN] = {0};
     CHAR fallback_path[RDM_APP_PATH_LEN] = {0};
+    CHAR temp_package_file[RDM_APP_PATH_LEN] = {0};
+    CHAR temp_sign_file[RDM_APP_PATH_LEN] = {0};
 
     RDMInfo("=== CPE Metadata Check START ===\n");
 
@@ -721,10 +788,21 @@ INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
             RDM_MAX_VERSION_LEN - 1);
 
     /* Construct filenames for verification */
-    snprintf(pCheckContext->app_package_file, RDM_MAX_NAME_LEN,
+    // Validate input lengths: app_name + "_" + pkg_ver + ".tar" should fit in 128
+    if (strlen(pRdmAppDet->app_name) + strlen(pRdmAppDet->pkg_ver) + 6 >= 128) {
+        RDMError("app_name or pkg_ver too long for filename construction\n");
+        return RDM_FAILURE;
+    }
+
+    snprintf(temp_package_file, sizeof(temp_package_file),
              "%s_%s.tar", pRdmAppDet->app_name, pRdmAppDet->pkg_ver);
-    snprintf(pCheckContext->app_sign_file, RDM_MAX_NAME_LEN,
+    snprintf(temp_sign_file, sizeof(temp_sign_file),
              "%s_%s.sig", pRdmAppDet->app_name, pRdmAppDet->pkg_ver);
+    
+    strncpy(pCheckContext->app_package_file, temp_package_file, RDM_MAX_NAME_LEN - 1);
+    pCheckContext->app_package_file[RDM_MAX_NAME_LEN - 1] = '\0';
+    strncpy(pCheckContext->app_sign_file, temp_sign_file, RDM_MAX_NAME_LEN - 1);
+    pCheckContext->app_sign_file[RDM_MAX_NAME_LEN - 1] = '\0';
 
     RDMInfo("CPE Check: Bundle %s v%s\n",
             pCheckContext->cloud_bundle_name, pCheckContext->cloud_bundle_ver);
