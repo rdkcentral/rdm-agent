@@ -31,6 +31,8 @@
 #define BUNDLE_METADATA_APPS_PATH_BROADBAND "/nvram/etc/apps"
 #define BUNDLE_METADATA_CERT_PATH_DEFAULT "/media/apps/etc/certs"
 #define BUNDLE_METADATA_APPS_PATH_DEFAULT "/media/apps/etc/apps"
+#define BUNDLE_METADATA_CERT_PATH "/etc/certs"
+#define BUNDLE_METADATA_APPS_PATH "/etc/apps"
 
 /* CPE Metadata Check Constants */
 #define RDM_MAX_NAME_LEN 256

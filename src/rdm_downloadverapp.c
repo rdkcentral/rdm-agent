@@ -415,6 +415,8 @@ static INT32 rdmDwnlCPEFindMetadata(const CHAR *app_name,
 {
     CHAR temp_path[RDM_APP_PATH_LEN] = {0};
     int ret = 0;
+    const CHAR *search_paths[2];
+    int i = 0;
 
     if (app_name == NULL || metadata_file == NULL) {
         RDMError("rdmDwnlCPEFindMetadata: Invalid parameters\n");
@@ -426,31 +428,25 @@ static INT32 rdmDwnlCPEFindMetadata(const CHAR *app_name,
         RDMError("app_name too long for metadata path\n");
         return RDM_FAILURE;
     }
- 
-    /* Try primary path */
-    ret = snprintf(temp_path, sizeof(temp_path), "%s/%s_package.json",
-                   primary_path, app_name);
-    
-    if (ret < 0 || ret >= (int)sizeof(temp_path)) {
-        RDMError("Metadata path truncated for primary path\n");
-        return RDM_FAILURE;
-    }
 
-    if (access(temp_path, F_OK) == 0) {
-        RDMInfo("CPE Metadata found in primary path: %s\n", temp_path);
-        strncpy(metadata_file, temp_path, RDM_APP_PATH_LEN - 1);
-        metadata_file[RDM_APP_PATH_LEN - 1] = '\0';
-        return RDM_SUCCESS;
-    }
+    /* Set up search path list */
+    search_paths[0] = primary_path;
+    search_paths[1] = fallback_path;
 
-    RDMDebug("Metadata not found in primary path: %s\n", temp_path);
+    /* Try each path in sequence */
+    for (i = 0; i < 2; i++) {
+        if (search_paths[i] == NULL) {
+            continue;
+        }
 
+        ret = snprintf(temp_path, sizeof(temp_path), "%s/%s_package.json",
+			search_paths[i], app_name);
     /* Try fallback path */
     ret = snprintf(temp_path, sizeof(temp_path), "%s/%s_package.json",
                    fallback_path, app_name);
     
     if (ret < 0 || ret >= (int)sizeof(temp_path)) {
-        RDMError("Metadata path truncated for fallback path\n");
+        RDMError("Metadata path truncated for path: %s\n", search_paths[i]);
         return RDM_FAILURE;
     }
 
@@ -461,7 +457,7 @@ static INT32 rdmDwnlCPEFindMetadata(const CHAR *app_name,
         return RDM_SUCCESS;
     }
 
-    RDMInfo("CPE Metadata not found for %s in any location\n", app_name);
+    RDMDebug("Metadata not found in path: %s\n", search_paths[i]);
     return RDM_FAILURE;
 }
 
@@ -883,10 +879,26 @@ INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
 	snprintf(primary_path, sizeof(primary_path), "%s", BUNDLE_METADATA_APPS_PATH_DEFAULT);
         snprintf(fallback_path, sizeof(fallback_path), "%s", BUNDLE_METADATA_APPS_PATH_BROADBAND);
     }
-    /* Step 2: Find metadata file (dual-path search) */
+
+    /* Step 2: Find metadata file (multi-path search) */
     status = rdmDwnlCPEFindMetadata(pCheckContext->cloud_bundle_name,
                                      primary_path, fallback_path,
                                      pCheckContext->app_cpe_metadata_file);
+
+    /* If not found in device paths, try /etc paths as final fallback */
+    if (status != RDM_SUCCESS) {
+        CHAR etc_path[RDM_APP_PATH_LEN] = {0};
+
+        if (strcmp(pRdmAppDet->bundle_type, "cert") == 0) {
+            snprintf(etc_path, sizeof(etc_path), "%s", BUNDLE_METADATA_CERT_PATH);
+        } else {
+            snprintf(etc_path, sizeof(etc_path), "%s", BUNDLE_METADATA_APPS_PATH);
+        }
+
+        status = rdmDwnlCPEFindMetadata(pCheckContext->cloud_bundle_name,
+                                       etc_path, NULL,
+                                       pCheckContext->app_cpe_metadata_file);
+    }
 
     if (status != RDM_SUCCESS) {
         RDMInfo("Metadata not found - proceed with download\n");
