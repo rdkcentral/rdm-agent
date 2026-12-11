@@ -458,6 +458,8 @@ static INT32 rdmDwnlCPEFindMetadata(const CHAR *app_name,
     }
 
     RDMDebug("Metadata not found in path: %s\n", search_paths[i]);
+  }
+    RDMInfo("CPE Metadata not found for %s in any location\n", app_name);
     return RDM_FAILURE;
 }
 
