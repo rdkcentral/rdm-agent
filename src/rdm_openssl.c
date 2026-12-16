@@ -781,10 +781,11 @@ INT32 openssl_verify_signature(const UINT8 *hashval,
      */
 
     /* initialize `key` with a public key */
-    if (vkey_len > INT_MAX) {
+    /* coverity[deadcode] INTENTIONAL: defensive bounds check for platforms where size_t > INT_MAX is possible */
+        if (vkey_len > INT_MAX) {
         RDMError("Public key buffer is too large\n");
         retval = retcode_keyfile_err;
-        goto error;
+    goto error;
     }
 
     pBio_Pem = BIO_new_mem_buf(vkey, (int)vkey_len);
@@ -835,7 +836,7 @@ error:
 
     if (mdctx != NULL) EVP_MD_CTX_destroy(mdctx);
      /* coverity[copy_paste_error : FALSE] This part is required and code changes are intentional */
-    /* coverity[deadcode] INTENTIONAL: pkey is assigned in both #ifdef and #else branches above; defensive cleanup */
+    /* coverity[deadcode] INTENTIONAL: pkey is assigned by PEM_read_bio_PUBKEY above; defensive cleanup retained for robustness */
     if (pkey != NULL) EVP_PKEY_free(pkey);
 
     /* other clean here */
