@@ -902,6 +902,25 @@ INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
                                        pCheckContext->app_cpe_metadata_file);
     }
 
+    if (status != RDM_SUCCESS &&
+        pRdmAppDet->bundle_type[0] == '\0') {
+        RDMInfo("Bundle type unspecified - checking certificate metadata\n");
+
+        status = rdmDwnlCPEFindMetadata(
+            pCheckContext->cloud_bundle_name,
+            BUNDLE_METADATA_CERT_PATH_BROADBAND,
+            BUNDLE_METADATA_CERT_PATH_DEFAULT,
+            pCheckContext->app_cpe_metadata_file);
+
+        if (status != RDM_SUCCESS) {
+            status = rdmDwnlCPEFindMetadata(
+                pCheckContext->cloud_bundle_name,
+                BUNDLE_METADATA_CERT_PATH_ETC,
+                NULL,
+                pCheckContext->app_cpe_metadata_file);
+        }
+    }
+
     if (status != RDM_SUCCESS) {
         RDMInfo("Metadata not found - proceed with download\n");
         rdmDwnlCPEUpdateStatus(RDM_PKG_DOWNLOAD_COMPLETE);

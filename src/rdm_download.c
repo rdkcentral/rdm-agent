@@ -30,6 +30,7 @@
 #include "rdm_jsonquery.h"
 #include "rdm_downloadutils.h"
 #include "rdm_download.h"
+#include "rdm_downloadverapp.h"
 #ifndef GTEST_ENABLE
 #include <system_utils.h>
 #else
@@ -181,7 +182,24 @@ INT32 rdmDownloadApp(RDMAPPDetails *pRdmAppDet, INT32 *pDLStatus)
     }
 
     /* Versioned app installation */
-    if(pRdmAppDet->is_versioned) {
+    bool skip_download = false;
+
+    if (pRdmAppDet->is_versioned_app &&
+        !pRdmAppDet->is_versioned &&
+        !pRdmAppDet->is_usb) {
+        RDM_CPE_CHECK_CONTEXT check_context = {0};
+
+        skip_download =
+            (rdmDwnlCPEMetadataCheck(pRdmAppDet, &check_context) == RDM_SUCCESS);
+    }
+
+    if (skip_download) {
+        RDMInfo("Requested version already installed and valid - skipping download\n");
+        status = RDM_SUCCESS;
+        *pDLStatus = RDM_DL_NOERROR;
+        rdm_status = "SUCCESS";
+    }
+    else if(pRdmAppDet->is_versioned) {
         status = rdmDownloadVerApp(pRdmAppDet);
 	if(status == RDM_SUCCESS) {
 	    rdm_status = "SUCCESS";
