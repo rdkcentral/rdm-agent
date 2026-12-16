@@ -25,8 +25,6 @@
 #define RDM_JSON_VER "*_package.json"
 
 /* Bundle metadata paths */
-#define BUNDLE_METADATA_CERT_PATH "/opt/certs/metadata"
-#define BUNDLE_METADATA_APPS_PATH "/opt/apps/metadata"
 #define BUNDLE_METADATA_CERT_PATH_BROADBAND "/nvram/etc/certs"
 #define BUNDLE_METADATA_APPS_PATH_BROADBAND "/nvram/etc/apps"
 #define BUNDLE_METADATA_CERT_PATH_DEFAULT "/media/apps/etc/certs"
