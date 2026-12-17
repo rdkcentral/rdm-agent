@@ -915,7 +915,7 @@ INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
         if (status != RDM_SUCCESS) {
             status = rdmDwnlCPEFindMetadata(
                 pCheckContext->cloud_bundle_name,
-                BUNDLE_METADATA_CERT_PATH_ETC,
+                BUNDLE_METADATA_CERT_PATH,
                 NULL,
                 pCheckContext->app_cpe_metadata_file);
         }
