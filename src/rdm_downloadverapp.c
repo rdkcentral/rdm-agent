@@ -496,6 +496,47 @@ static INT32 rdmDwnlCPEGetInstalledVersion(const CHAR *metadata_file,
     return RDM_SUCCESS;
 }
 
+static INT32 rdmDwnlCPEGetSecurePackage(const CHAR *metadata_file)
+{
+    CHAR *secure_value = NULL;
+
+    if (metadata_file == NULL) {
+        RDMInfo("Metadata file path is NULL, defaulting secure_package to 'no'\n");
+        return 0;  /* Default: not secure */
+    }
+
+    if (access(metadata_file, F_OK) != 0) {
+        RDMError("Metadata file not accessible: %s\n", metadata_file);
+        return 0;  /* Default: not secure */
+    }
+
+    /* Use JSON query to extract secure_package field */
+    secure_value = rdmJsonQuery(metadata_file, "$.secure_package");
+
+    if (secure_value == NULL) {
+        RDMInfo("secure_package field not found in metadata, defaulting to 'no'\n");
+        return 0;
+    }
+
+    if (strlen(secure_value) == 0) {
+        RDMInfo("secure_package field is empty, treating as 'no'\n");
+        free(secure_value);
+        return 0;
+    }
+
+    /* Check for exact string match "yes" (case-sensitive) */
+    if (strcmp(secure_value, "yes") == 0) {
+        RDMInfo("Secure package detected: secure_package='yes' (mandatory validation required)\n");
+        free(secure_value);
+        return 1;  /* Secure package requires validation */
+    }
+
+    /* Any other value (including "no") defaults to non-secure */
+    RDMInfo("Secure package setting: '%s' (treating as non-secure)\n", secure_value);
+    free(secure_value);
+    return 0;  /* Not secure */
+}
+
 /**
  * Compare cloud version with installed CPE version
  * Maps to shell script: [ "x$cloud_bundle_ver" != "x$cpe_bundle_ver" ]
@@ -938,6 +979,9 @@ INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
         RDMInfo("=== CPE Metadata Check: VERSION_EXTRACT_FAILED (download) ===\n");
         return RDM_FAILURE;
     }
+
+    pCheckContext->secure_package = rdmDwnlCPEGetSecurePackage(pCheckContext->app_cpe_metadata_file);
+    RDMInfo("Metadata check: secure_package=%d\n", pCheckContext->secure_package);
 
     /* Step 4: Compare versions */
     status = rdmDwnlCPECompareVersions(pCheckContext->cloud_bundle_ver,

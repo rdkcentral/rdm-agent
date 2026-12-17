@@ -57,6 +57,8 @@ typedef struct {
     INT32 versions_match;
     INT32 package_exists;
     INT32 signature_valid;
+    INT32 secure_package;
+    CHAR package_location[RDM_APP_PATH_LEN];
 } RDM_CPE_CHECK_CONTEXT;
 
 /**
