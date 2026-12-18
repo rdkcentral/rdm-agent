@@ -498,7 +498,8 @@ static INT32 rdmDwnlCPEGetInstalledVersion(const CHAR *metadata_file,
 
 static INT32 rdmDwnlCPEGetSecurePackage(const CHAR *metadata_file)
 {
-    CHAR *secure_value = NULL;
+    CHAR secure_value[256];
+    INT32 ret;
 
     if (metadata_file == NULL) {
         RDMInfo("Metadata file path is NULL, defaulting secure_package to 'no'\n");
@@ -511,29 +512,27 @@ static INT32 rdmDwnlCPEGetSecurePackage(const CHAR *metadata_file)
     }
 
     /* Use JSON query to extract secure_package field */
-    secure_value = rdmJsonQuery(metadata_file, "$.secure_package");
+    memset(secure_value, 0, sizeof(secure_value));
+    ret = rdmJSONQuery(metadata_file, "$.secure_package", secure_value);
 
-    if (secure_value == NULL) {
+    if (ret != RDM_SUCCESS) {
         RDMInfo("secure_package field not found in metadata, defaulting to 'no'\n");
         return 0;
     }
 
     if (strlen(secure_value) == 0) {
         RDMInfo("secure_package field is empty, treating as 'no'\n");
-        free(secure_value);
         return 0;
     }
 
     /* Check for exact string match "yes" (case-sensitive) */
     if (strcmp(secure_value, "yes") == 0) {
         RDMInfo("Secure package detected: secure_package='yes' (mandatory validation required)\n");
-        free(secure_value);
         return 1;  /* Secure package requires validation */
     }
 
     /* Any other value (including "no") defaults to non-secure */
     RDMInfo("Secure package setting: '%s' (treating as non-secure)\n", secure_value);
-    free(secure_value);
     return 0;  /* Not secure */
 }
 
