@@ -858,6 +858,15 @@ INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
     CHAR fallback_path[RDM_APP_PATH_LEN] = {0};
     CHAR temp_package_file[RDM_APP_PATH_LEN] = {0};
     CHAR temp_sign_file[RDM_APP_PATH_LEN] = {0};
+#ifdef IARMBUS_SUPPORT
+    INT32 is_broadband = 0;
+#else
+    INT32 is_broadband = 1;
+#endif
+    const CHAR *cert_metadata_path = is_broadband ?
+        BUNDLE_METADATA_CERT_PATH_BROADBAND : BUNDLE_METADATA_CERT_PATH;
+    const CHAR *apps_metadata_path = is_broadband ?
+        BUNDLE_METADATA_APPS_PATH_BROADBAND : BUNDLE_METADATA_APPS_PATH;
     int ret = 0;
 
     RDMInfo("=== CPE Metadata Check START ===\n");
@@ -906,18 +915,15 @@ INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
     /* Device-dependent logic from rdmBundleMgr.sh */
 
     if (strcmp(pRdmAppDet->bundle_type, "cert") == 0) {
-	    /* Use device-specific paths for certificates */
-        snprintf(primary_path, sizeof(primary_path), "%s", BUNDLE_METADATA_CERT_PATH_BROADBAND);
-        snprintf(fallback_path, sizeof(fallback_path), "%s", BUNDLE_METADATA_CERT_PATH_DEFAULT);
-    } else if (strcmp(pRdmAppDet->bundle_type, "app") == 0) {
-        /* Use device-specific paths for applications */
-        snprintf(primary_path, sizeof(primary_path), "%s", BUNDLE_METADATA_APPS_PATH_BROADBAND);
-        snprintf(fallback_path, sizeof(fallback_path), "%s", BUNDLE_METADATA_APPS_PATH_DEFAULT);
+        snprintf(primary_path, sizeof(primary_path), "%s", cert_metadata_path);
+	snprintf(fallback_path, sizeof(fallback_path), "%s", BUNDLE_METADATA_CERT_PATH_DEFAULT);
     } else {
-        RDMWarn("Unknown bundle type: %s, using default paths\n",
-                pRdmAppDet->bundle_type);
-	snprintf(primary_path, sizeof(primary_path), "%s", BUNDLE_METADATA_APPS_PATH_DEFAULT);
-        snprintf(fallback_path, sizeof(fallback_path), "%s", BUNDLE_METADATA_APPS_PATH_BROADBAND);
+        if (strcmp(pRdmAppDet->bundle_type, "app") != 0) {
+            RDMWarn("Unknown bundle type: %s, using application metadata paths\n",
+                    pRdmAppDet->bundle_type);
+        }
+        snprintf(primary_path, sizeof(primary_path), "%s", apps_metadata_path);
+        snprintf(fallback_path, sizeof(fallback_path), "%s", BUNDLE_METADATA_APPS_PATH_DEFAULT);
     }
 
     /* Step 2: Find metadata file (multi-path search) */
@@ -925,38 +931,15 @@ INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
                                      primary_path, fallback_path,
                                      pCheckContext->app_cpe_metadata_file);
 
-    /* If not found in device paths, try /etc paths as final fallback */
-    if (status != RDM_SUCCESS) {
-        CHAR etc_path[RDM_APP_PATH_LEN] = {0};
-
-        if (strcmp(pRdmAppDet->bundle_type, "cert") == 0) {
-            snprintf(etc_path, sizeof(etc_path), "%s", BUNDLE_METADATA_CERT_PATH);
-        } else {
-            snprintf(etc_path, sizeof(etc_path), "%s", BUNDLE_METADATA_APPS_PATH);
-        }
-
-        status = rdmDwnlCPEFindMetadata(pCheckContext->cloud_bundle_name,
-                                       etc_path, NULL,
-                                       pCheckContext->app_cpe_metadata_file);
-    }
-
     if (status != RDM_SUCCESS &&
         pRdmAppDet->bundle_type[0] == '\0') {
         RDMInfo("Bundle type unspecified - checking certificate metadata\n");
 
         status = rdmDwnlCPEFindMetadata(
             pCheckContext->cloud_bundle_name,
-            BUNDLE_METADATA_CERT_PATH_BROADBAND,
-            BUNDLE_METADATA_CERT_PATH_DEFAULT,
+	    cert_metadata_path,
+	    BUNDLE_METADATA_CERT_PATH_DEFAULT,
             pCheckContext->app_cpe_metadata_file);
-
-        if (status != RDM_SUCCESS) {
-            status = rdmDwnlCPEFindMetadata(
-                pCheckContext->cloud_bundle_name,
-                BUNDLE_METADATA_CERT_PATH,
-                NULL,
-                pCheckContext->app_cpe_metadata_file);
-        }
     }
 
     if (status != RDM_SUCCESS) {
