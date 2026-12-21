@@ -441,9 +441,6 @@ static INT32 rdmDwnlCPEFindMetadata(const CHAR *app_name,
 
         ret = snprintf(temp_path, sizeof(temp_path), "%s/%s_package.json",
 			search_paths[i], app_name);
-    /* Try fallback path */
-    ret = snprintf(temp_path, sizeof(temp_path), "%s/%s_package.json",
-                   fallback_path, app_name);
     
     if (ret < 0 || ret >= (int)sizeof(temp_path)) {
         RDMError("Metadata path truncated for path: %s\n", search_paths[i]);
@@ -451,7 +448,8 @@ static INT32 rdmDwnlCPEFindMetadata(const CHAR *app_name,
     }
 
     if (access(temp_path, F_OK) == 0) {
-        RDMInfo("CPE Metadata found in fallback path: %s\n", temp_path);
+        RDMInfo("CPE Metadata found in %s path: %s\n",
+                    i == 0 ? "primary" : "fallback", temp_path);
         strncpy(metadata_file, temp_path, RDM_APP_PATH_LEN - 1);
         metadata_file[RDM_APP_PATH_LEN - 1] = '\0';
         return RDM_SUCCESS;
@@ -482,7 +480,7 @@ static INT32 rdmDwnlCPEGetInstalledVersion(const CHAR *metadata_file,
 
     /* Use existing JSON query to extract version */
     CHAR version_buffer[RDM_MAX_VERSION_LEN] = {0};
-    INT32 status = rdmJSONQuery(metadata_file, "$.version", version_buffer);
+    INT32 status = rdmJSONQuery(metadata_file, "version", version_buffer);
 
     if (status != RDM_SUCCESS || strlen(version_buffer) == 0) {
        RDMWarn("Could not extract version from metadata: %s\n", metadata_file);
@@ -513,7 +511,7 @@ static INT32 rdmDwnlCPEGetSecurePackage(const CHAR *metadata_file)
 
     /* Use JSON query to extract secure_package field */
     memset(secure_value, 0, sizeof(secure_value));
-    ret = rdmJSONQuery(metadata_file, "$.secure_package", secure_value);
+    ret = rdmJSONQuery(metadata_file, "secure_package", secure_value);
 
     if (ret != RDM_SUCCESS) {
         RDMInfo("secure_package field not found in metadata, defaulting to 'no'\n");
