@@ -61,28 +61,13 @@ typedef struct {
     CHAR package_location[RDM_APP_PATH_LEN];
 } RDM_CPE_CHECK_CONTEXT;
 
-/**
- * CPE Metadata Check - Main Orchestration Function
- * Parity with rdmBundleMgr.sh CPE metadata check workflow
- *
- * Decision tree:
- * 1. Find metadata file (dual-path search)
- * 2. Extract installed version from metadata
- * 3. Compare with cloud version
- * 4. IF MATCH:
- *    a. Search for existing package files
- *    b. Sanity check bundle files
- *    c. Verify signature
- *    d. Report success
- *    e. RETURN: RDM_SUCCESS (optimization: skip download)
- * 5. ELSE:
- *    - RETURN: RDM_FAILURE (proceed with download)
- *
- * @param pRdmAppDet       - App details (name, version, bundle_type)
- * @param pCheckContext    - OUT: Check result details
- * @return RDM_SUCCESS if versions match and package is valid (skip download)
- *         RDM_FAILURE if versions differ or package invalid (proceed download)
+/** Compare the requested version with installed CPE metadata
+ * Matching metadata does not establish package availability or signature validity.
+ * Callers must continue through normal package extraction and validation.
+ * @return RDM_SUCCESS if metadata versions match.
+ * RDM_FAILURE if metadata is unavailable, invalid, or versions differ.
  */
 INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
-                              RDM_CPE_CHECK_CONTEXT *pCheckContext);
+                               RDM_CPE_CHECK_CONTEXT *pCheckContext);
+
 #endif //_RDM_DOWNLOADVERAPP_H_

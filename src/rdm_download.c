@@ -181,25 +181,23 @@ INT32 rdmDownloadApp(RDMAPPDetails *pRdmAppDet, INT32 *pDLStatus)
         strncpy(pRdmAppDet->pkg_type, "\0", sizeof(pRdmAppDet->pkg_type));
     }
 
-    /* Versioned app installation */
-    bool skip_download = false;
-
     if (pRdmAppDet->is_versioned_app &&
         !pRdmAppDet->is_versioned &&
         !pRdmAppDet->is_usb) {
         RDM_CPE_CHECK_CONTEXT check_context = {0};
 
-        skip_download =
-            (rdmDwnlCPEMetadataCheck(pRdmAppDet, &check_context) == RDM_SUCCESS);
+        if (rdmDwnlCPEMetadataCheck(pRdmAppDet, &check_context) == RDM_SUCCESS) {
+            CHAR package_file[RDM_APP_PATH_LEN] = {0};
+	    if (findPFile(pRdmAppDet->app_mnt, pRdmAppDet->pkg_name, package_file)) {
+                pRdmAppDet->dwld_status = 1;
+                RDMInfo("Installed version matches and package is available - reusing package through normal signature validation\n");
+            } else {
+                pRdmAppDet->dwld_status = 0;
+                RDMInfo("Installed version matches but package is unavailable - continuing with normal download flow\n");
+            }
+       }
     }
-
-    if (skip_download) {
-        RDMInfo("Requested version already installed and valid - skipping download\n");
-        status = RDM_SUCCESS;
-        *pDLStatus = RDM_DL_NOERROR;
-        rdm_status = "SUCCESS";
-    }
-    else if(pRdmAppDet->is_versioned) {
+    if(pRdmAppDet->is_versioned) {
         status = rdmDownloadVerApp(pRdmAppDet);
 	if(status == RDM_SUCCESS) {
 	    rdm_status = "SUCCESS";

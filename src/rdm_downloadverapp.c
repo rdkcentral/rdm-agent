@@ -494,6 +494,34 @@ static INT32 rdmDwnlCPEGetInstalledVersion(const CHAR *metadata_file,
     return RDM_SUCCESS;
 }
 
+/**
+ * Compare cloud version with installed CPE version
+ * Maps to shell script: [ "x$cloud_bundle_ver" != "x$cpe_bundle_ver" ]
+ */
+static INT32 rdmDwnlCPECompareVersions(const CHAR *cloud_version,
+                                       const CHAR *cpe_version)
+{
+    if (cloud_version == NULL || cpe_version == NULL) {
+        RDMError("rdmDwnlCPECompareVersions: Invalid parameters\n");
+        return RDM_FAILURE;
+    }
+
+    if (strlen(cpe_version) == 0) {
+        RDMWarn("Installed version is empty, download needed\n");
+        return RDM_FAILURE;
+    }
+
+    if (strcmp(cloud_version, cpe_version) == 0) {
+        RDMInfo("Versions match - Cloud: %s, Installed: %s (Skipping Download and proceeding with signature Validation)\n",
+                cloud_version, cpe_version);
+        return RDM_SUCCESS;
+    }
+
+    RDMInfo("Versions differ - Cloud: %s, Installed: %s (Download Needed)\n",
+            cloud_version, cpe_version);
+    return RDM_FAILURE;
+}
+
 static INT32 rdmDwnlCPEGetSecurePackage(const CHAR *metadata_file)
 {
     CHAR secure_value[256];
@@ -535,320 +563,7 @@ static INT32 rdmDwnlCPEGetSecurePackage(const CHAR *metadata_file)
 }
 
 /**
- * Compare cloud version with installed CPE version
- * Maps to shell script: [ "x$cloud_bundle_ver" != "x$cpe_bundle_ver" ]
- */
-static INT32 rdmDwnlCPECompareVersions(const CHAR *cloud_version,
-                                       const CHAR *cpe_version)
-{
-    if (cloud_version == NULL || cpe_version == NULL) {
-        RDMError("rdmDwnlCPECompareVersions: Invalid parameters\n");
-        return RDM_FAILURE;
-    }
-
-    if (strlen(cpe_version) == 0) {
-        RDMWarn("Installed version is empty, download needed\n");
-        return RDM_FAILURE;
-    }
-
-    if (strcmp(cloud_version, cpe_version) == 0) {
-        RDMInfo("Versions match - Cloud: %s, Installed: %s (Skip Download)\n",
-                cloud_version, cpe_version);
-        return RDM_SUCCESS;
-    }
-
-    RDMInfo("Versions differ - Cloud: %s, Installed: %s (Download Needed)\n",
-            cloud_version, cpe_version);
-    return RDM_FAILURE;
-}
-
-/**
- * Search for existing app package in known directories
- * Maps to shell script: searchApp() function
- */
-static INT32 rdmDwnlCPESearchApp(const CHAR *app_name,
-                                  CHAR *dwld_dir,
-                                  CHAR *home_dir)
-{
-    CHAR temp_dwld[RDM_APP_PATH_LEN] = {0};
-    CHAR temp_home[RDM_APP_PATH_LEN] = {0};
-    int ret = 0;
-
-    if (app_name == NULL || dwld_dir == NULL || home_dir == NULL) {
-        RDMError("rdmDwnlCPESearchApp: Invalid parameters\n");
-        return RDM_FAILURE;
-    }
-
-    // Validate input length to prevent buffer overflow
-    // Longest format: "/media/apps/rdm/downloads/APPNAME" (27 + 255 = 282 bytes needed)
-    if (strlen(app_name) >= RDM_APP_PATH_LEN) {
-        RDMError("app_name too long\n");
-        return RDM_FAILURE;
-    }
-
-    // Check if any path construction would exceed buffer
-    // "/tmp/rdm/downloads/" = 20 chars + app_name + null = 21 + strlen(app_name)
-    if (strlen(app_name) + 21 >= RDM_APP_PATH_LEN) {
-        RDMError("app_name too long for search path construction\n");
-        return RDM_FAILURE;
-    }
-
-    /* Search Path 1: /tmp locations */
-    ret = snprintf(temp_dwld, sizeof(temp_dwld), "/tmp/rdm/downloads/%s", app_name);
-    if (ret < 0 || ret >= (int)sizeof(temp_dwld)) {
-        RDMError("Download path truncated for /tmp\n");
-        return RDM_FAILURE;
-    }
-    
-    ret = snprintf(temp_home, sizeof(temp_home), "/tmp/%s", app_name);
-    if (ret < 0 || ret >= (int)sizeof(temp_home)) {
-        RDMError("Home path truncated for /tmp\n");
-        return RDM_FAILURE;
-    }
-
-    if (access(temp_dwld, F_OK) == 0 && access(temp_home, F_OK) == 0) {
-        RDMInfo("Found package at /tmp paths - dwld: %s, home: %s\n",
-                temp_dwld, temp_home);
-        strncpy(dwld_dir, temp_dwld, RDM_APP_PATH_LEN - 1);
-        strncpy(home_dir, temp_home, RDM_APP_PATH_LEN - 1);
-        return RDM_SUCCESS;
-    }
-
-    /* Search Path 2: /media locations */
-    ret = snprintf(temp_dwld, sizeof(temp_dwld), "/media/apps/rdm/downloads/%s", app_name);
-    if (ret < 0 || ret >= (int)sizeof(temp_dwld)) {
-        RDMError("Download path truncated for /media\n");
-        return RDM_FAILURE;
-    }
-    
-    ret = snprintf(temp_home, sizeof(temp_home), "/media/apps/%s", app_name);
-    if (ret < 0 || ret >= (int)sizeof(temp_home)) {
-        RDMError("Home path truncated for /media\n");
-        return RDM_FAILURE;
-    }
-
-    if (access(temp_dwld, F_OK) == 0 && access(temp_home, F_OK) == 0) {
-        RDMInfo("Found package at /media paths - dwld: %s, home: %s\n",
-                temp_dwld, temp_home);
-        strncpy(dwld_dir, temp_dwld, RDM_APP_PATH_LEN - 1);
-        strncpy(home_dir, temp_home, RDM_APP_PATH_LEN - 1);
-        return RDM_SUCCESS;
-    }
-
-    RDMInfo("Package not found for %s in any search path\n", app_name);
-    return RDM_FAILURE;
-}
-
-/**
- * Verify bundle files exist and are valid
- * Maps to shell script: sanityCheckBundle() function
- */
-static INT32 rdmDwnlCPESanityCheckBundle(const CHAR *bundle_name,
-                                         const CHAR *bundle_version,
-                                         const CHAR *dwld_dir)
-{
-    CHAR tar_file[RDM_APP_PATH_LEN] = {0};
-    CHAR sig_file[RDM_APP_PATH_LEN] = {0};
-    int ret = 0;
-
-    if (bundle_name == NULL || bundle_version == NULL || dwld_dir == NULL) {
-        RDMError("rdmDwnlCPESanityCheckBundle: Invalid parameters\n");
-        return RDM_FAILURE;
-    }
-
-    // Validate input lengths to prevent buffer overflow
-    // Format: dwld_dir + "/" + bundle_name + "_" + bundle_version + ".tar"
-    if (strlen(bundle_name) >= RDM_APP_PATH_LEN) {
-        RDMError("bundle_name path too long\n");
-        return RDM_FAILURE;
-    }
-    if (strlen(bundle_version) >= RDM_APP_PATH_LEN) {
-        RDMError("bundle_version path too long\n");
-        return RDM_FAILURE;
-    }
-    if (strlen(dwld_dir) >= RDM_APP_PATH_LEN) {
-        RDMError("dwld_dir path too long\n");
-        return RDM_FAILURE;
-    }
-    
-    // Calculate actual space needed: dwld_dir + "/" + bundle_name + "_" + bundle_version + ".tar"
-    // Need: strlen(dwld_dir) + 1 + strlen(bundle_name) + 1 + strlen(bundle_version) + 4 + 1
-    size_t needed = strlen(dwld_dir) + strlen(bundle_name) + strlen(bundle_version) + 7;
-    if (needed >= RDM_APP_PATH_LEN) {
-        RDMError("Combined path too long for buffer (need %zu, have %d)\n", 
-                 needed, RDM_APP_PATH_LEN);
-        return RDM_FAILURE;
-    }
-
-    /* Construct expected filenames */
-    ret = snprintf(tar_file, sizeof(tar_file), "%s/%s_%s.tar",
-                   dwld_dir, bundle_name, bundle_version);
-    if (ret < 0 || ret >= (int)sizeof(tar_file)) {
-        RDMError("TAR file path truncated\n");
-        return RDM_FAILURE;
-    }
-
-    ret = snprintf(sig_file, sizeof(sig_file), "%s/%s_%s.sig",
-                   dwld_dir, bundle_name, bundle_version);
-    if (ret < 0 || ret >= (int)sizeof(sig_file)) {
-        RDMError("SIG file path truncated\n");
-        return RDM_FAILURE;
-    }
-    RDMDebug("Sanity check - TAR: %s, SIG: %s\n", tar_file, sig_file);
-
-    /* Verify TAR file exists and has content */
-    if (access(tar_file, F_OK) != 0) {
-        RDMError("Bundle TAR file missing: %s\n", tar_file);
-        return RDM_FAILURE;
-    }
-
-    if (access(tar_file, R_OK) != 0) {
-        RDMError("Bundle TAR file not readable: %s\n", tar_file);
-        return RDM_FAILURE;
-    }
-
-    /* Verify SIG file exists and has content */
-    if (access(sig_file, F_OK) != 0) {
-        RDMError("Bundle SIG file missing: %s\n", sig_file);
-        return RDM_FAILURE;
-    }
-
-    if (access(sig_file, R_OK) != 0) {
-        RDMError("Bundle SIG file not readable: %s\n", sig_file);
-        return RDM_FAILURE;
-    }
-
-    RDMInfo("Sanity check PASSED for bundle %s v%s\n",
-            bundle_name, bundle_version);
-    return RDM_SUCCESS;
-}
-
-/**
- * Verify bundle signature using openssl verifier
- * Maps to shell script: verifyAppSignature() function
- */
-static INT32 rdmDwnlCPEVerifySignature(const CHAR *dwld_dir,
-                                       const CHAR *app_package_file,
-                                       const CHAR *app_sign_file,
-                                       const CHAR *app_home_dir)
-{
-    CHAR full_package_path[RDM_APP_PATH_LEN] = {0};
-    CHAR full_sign_path[RDM_APP_PATH_LEN] = {0};
-    UINT8 *kms_pub_key = NULL;
-    size_t kms_pub_key_len = 0;
-    CHAR reply_msg[REPLY_MSG_LEN] = {0};
-    INT32 reply_msg_len = REPLY_MSG_LEN;
-    INT32 result = RDM_FAILURE;
-    int ret = 0;
-
-    if (dwld_dir == NULL || app_package_file == NULL ||
-        app_sign_file == NULL || app_home_dir == NULL) {
-        RDMError("rdmDwnlCPEVerifySignature: Invalid parameters\n");
-        return RDM_FAILURE;
-    }
-
-    // Validate input lengths to prevent buffer overflow
-    if (strlen(dwld_dir) >= RDM_APP_PATH_LEN) {
-        RDMError("dwld_dir path too long\n");
-        return RDM_FAILURE;
-    }
-    if (strlen(app_package_file) >= RDM_APP_PATH_LEN) {
-        RDMError("app_package_file path too long\n");
-        return RDM_FAILURE;
-    }
-    if (strlen(app_sign_file) >= RDM_APP_PATH_LEN) {
-        RDMError("app_sign_file path too long\n");
-        return RDM_FAILURE;
-    }
-
-    RDMDebug("Verifying signature - Tarball: %s, Signature: %s\n",
-             app_package_file, app_sign_file);
-
-    // Build full paths
-    ret = snprintf(full_package_path, sizeof(full_package_path), 
-                   "%s/%s", dwld_dir, app_package_file);
-
-    if (ret < 0 || ret >= (int)sizeof(full_package_path)) {
-        RDMError("Package path truncated\n");
-        return RDM_FAILURE;
-    }
-    
-    ret = snprintf(full_sign_path, sizeof(full_sign_path), 
-                   "%s/%s", dwld_dir, app_sign_file);
-    if (ret < 0 || ret >= (int)sizeof(full_sign_path)) {
-        RDMError("Sign path truncated\n");
-        return RDM_FAILURE;
-    }
-
-    // Verify files are readable
-    if (access(full_package_path, R_OK) != 0) {
-        RDMError("Package file not readable: %s\n", full_package_path);
-        return RDM_FAILURE;
-    }
-
-    if (access(full_sign_path, R_OK) != 0) {
-        RDMError("Signature file not readable: %s\n", full_sign_path);
-        return RDM_FAILURE;
-    }
-
-    // Retrieve KMS public key
-    if (rdmDecryptKey(&kms_pub_key, &kms_pub_key_len) != 0) {
-        RDMError("Unable to retrieve KMS public key\n");
-        return RDM_FAILURE;
-    }
-
-    // Initialize SSL library
-    rdmInitSslLib();
-
-    // Verify signature using openssl function
-    result = rdmOpensslRsafileSignatureVerify(full_package_path, -1,
-                                             full_sign_path,
-                                             kms_pub_key, kms_pub_key_len,
-                                             reply_msg, &reply_msg_len);
-
-    // Cleanup public key
-    rdmFreeKmsPubKey(&kms_pub_key, kms_pub_key_len);
-
-    if (result == RDM_SUCCESS) {
-        RDMInfo("Signature verification PASSED\n");
-        return RDM_SUCCESS;
-    }
-
-    RDMError("Signature verification FAILED: %s\n", reply_msg);
-    return RDM_FAILURE;
-}
-
-/**
- * Update package installation status
- * Maps to shell script: updatePkgStatus() function
- */
-static INT32 rdmDwnlCPEUpdateStatus(INT32 status_code)
-{
-    switch (status_code) {
-        case RDM_PKG_INSTALL_COMPLETE:
-            RDMInfo("Status: Package installation/validation complete\n");
-            break;
-        case RDM_PKG_INSTALL_ERROR:
-            RDMError("Status: Package installation/validation failed\n");
-            break;
-        case RDM_PKG_DOWNLOAD_COMPLETE:
-            RDMInfo("Status: Package download completed\n");
-            break;
-        case RDM_PKG_INVALID_INPUT:
-            RDMError("Status: Invalid bundle input\n");
-            break;
-        default:
-            RDMWarn("Status: Unknown status code %d\n", status_code);
-            break;
-    }
-
-    /* Call management layer status update */
-    return RDM_SUCCESS;
-}
-
-/**
- * Main CPE Metadata Check - Parity with rdmBundleMgr.sh
- * Complete implementation of CPE metadata checking workflow
+ * Compare installed metadata with the requested bundle version.
  */
 INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
                               RDM_CPE_CHECK_CONTEXT *pCheckContext)
@@ -856,8 +571,6 @@ INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
     INT32 status = RDM_FAILURE;
     CHAR primary_path[RDM_APP_PATH_LEN] = {0};
     CHAR fallback_path[RDM_APP_PATH_LEN] = {0};
-    CHAR temp_package_file[RDM_APP_PATH_LEN] = {0};
-    CHAR temp_sign_file[RDM_APP_PATH_LEN] = {0};
 #ifdef IARMBUS_SUPPORT
     INT32 is_broadband = 0;
 #else
@@ -867,7 +580,6 @@ INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
         BUNDLE_METADATA_CERT_PATH_BROADBAND : BUNDLE_METADATA_CERT_PATH;
     const CHAR *apps_metadata_path = is_broadband ?
         BUNDLE_METADATA_APPS_PATH_BROADBAND : BUNDLE_METADATA_APPS_PATH;
-    int ret = 0;
 
     RDMInfo("=== CPE Metadata Check START ===\n");
 
@@ -882,31 +594,6 @@ INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
             RDM_MAX_NAME_LEN - 1);
     strncpy(pCheckContext->cloud_bundle_ver, pRdmAppDet->pkg_ver,
             RDM_MAX_VERSION_LEN - 1);
-
-    /* Construct filenames for verification */
-    // Validate input lengths: app_name + "_" + pkg_ver + ".tar" should fit in 128
-    if (strlen(pRdmAppDet->app_name) + strlen(pRdmAppDet->pkg_ver) + 6 >= 128) {
-        RDMError("app_name or pkg_ver too long for filename construction\n");
-        return RDM_FAILURE;
-    }
-    ret = snprintf(temp_package_file, sizeof(temp_package_file),
-                   "%s_%s.tar", pRdmAppDet->app_name, pRdmAppDet->pkg_ver);
-    if (ret < 0 || ret >= (int)sizeof(temp_package_file)) {
-        RDMError("Package filename truncated\n");
-        return RDM_FAILURE;
-    }
-
-    ret = snprintf(temp_sign_file, sizeof(temp_sign_file),
-                   "%s_%s.sig", pRdmAppDet->app_name, pRdmAppDet->pkg_ver);
-    if (ret < 0 || ret >= (int)sizeof(temp_sign_file)) {
-        RDMError("Sign filename truncated\n");
-        return RDM_FAILURE;
-    }
-    
-    strncpy(pCheckContext->app_package_file, temp_package_file, RDM_MAX_NAME_LEN - 1);
-    pCheckContext->app_package_file[RDM_MAX_NAME_LEN - 1] = '\0';
-    strncpy(pCheckContext->app_sign_file, temp_sign_file, RDM_MAX_NAME_LEN - 1);
-    pCheckContext->app_sign_file[RDM_MAX_NAME_LEN - 1] = '\0';
 
     RDMInfo("CPE Check: Bundle %s v%s\n",
             pCheckContext->cloud_bundle_name, pCheckContext->cloud_bundle_ver);
@@ -944,7 +631,6 @@ INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
 
     if (status != RDM_SUCCESS) {
         RDMInfo("Metadata not found - proceed with download\n");
-        rdmDwnlCPEUpdateStatus(RDM_PKG_DOWNLOAD_COMPLETE);
         RDMInfo("=== CPE Metadata Check: METADATA_NOT_FOUND (download) ===\n");
         return RDM_FAILURE;
     }
@@ -955,7 +641,6 @@ INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
 
     if (status != RDM_SUCCESS) {
         RDMInfo("Could not extract installed version - proceed with download\n");
-        rdmDwnlCPEUpdateStatus(RDM_PKG_DOWNLOAD_COMPLETE);
         RDMInfo("=== CPE Metadata Check: VERSION_EXTRACT_FAILED (download) ===\n");
         return RDM_FAILURE;
     }
@@ -969,68 +654,13 @@ INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
 
     if (status != RDM_SUCCESS) {
         RDMInfo("Versions do not match - proceed with download\n");
-        rdmDwnlCPEUpdateStatus(RDM_PKG_DOWNLOAD_COMPLETE);
         RDMInfo("=== CPE Metadata Check: VERSION_MISMATCH (download) ===\n");
         return RDM_FAILURE;
     }
 
-    /* Versions MATCH - Optimize: Verify existing package */
     pCheckContext->versions_match = TRUE;
-    RDMInfo("Versions match! Proceeding with package validation...\n");
 
-    /* Step 5: Search for existing package */
-    status = rdmDwnlCPESearchApp(pCheckContext->cloud_bundle_name,
-                                 pCheckContext->app_dwld_dir,
-                                 pCheckContext->app_home_dir);
-
-    if (status != RDM_SUCCESS) {
-        RDMWarn("Package files not found - proceed with download\n");
-        rdmDwnlCPEUpdateStatus(RDM_PKG_DOWNLOAD_COMPLETE);
-        RDMInfo("=== CPE Metadata Check: PACKAGE_NOT_FOUND (download) ===\n");
-        return RDM_FAILURE;
-    }
-
-    pCheckContext->package_exists = TRUE;
-    RDMInfo("Found existing package at: %s\n", pCheckContext->app_dwld_dir);
-
-    /* Step 6: Sanity check bundle files */
-    status = rdmDwnlCPESanityCheckBundle(pCheckContext->cloud_bundle_name,
-                                        pCheckContext->cloud_bundle_ver,
-                                        pCheckContext->app_dwld_dir);
-
-    if (status != RDM_SUCCESS) {
-        RDMWarn("Sanity check failed - proceed with download\n");
-        rdmDwnlCPEUpdateStatus(RDM_PKG_DOWNLOAD_COMPLETE);
-        RDMInfo("=== CPE Metadata Check: SANITY_CHECK_FAILED (download) ===\n");
-        return RDM_FAILURE;
-    }
-
-    /* Step 7: Verify signature */
-    status = rdmDwnlCPEVerifySignature(pCheckContext->app_dwld_dir,
-                                      pCheckContext->app_package_file,
-                                      pCheckContext->app_sign_file,
-                                      pCheckContext->app_home_dir);
-
-    if (status != RDM_SUCCESS) {
-        RDMError("Signature verification failed - cleanup and download\n");
-        /* Cleanup invalid package */
-        removeFile(pCheckContext->app_dwld_dir);
-        removeFile(pCheckContext->app_home_dir);
-        rdmDwnlCPEUpdateStatus(RDM_PKG_DOWNLOAD_COMPLETE);
-        RDMInfo("=== CPE Metadata Check: SIGNATURE_INVALID (download) ===\n");
-        return RDM_FAILURE;
-    }
-
-    /* SUCCESS: Package is valid and correct version */
-    pCheckContext->signature_valid = TRUE;
-    rdmDwnlCPEUpdateStatus(RDM_PKG_INSTALL_COMPLETE);
-
-    RDMInfo("✓ CPE Metadata Check PASSED\n");
-    RDMInfo("✓ Package %s v%s is already installed and valid\n",
-            pCheckContext->cloud_bundle_name, pCheckContext->cloud_bundle_ver);
-    RDMInfo("✓ OPTIMIZATION: SKIP DOWNLOAD\n");
-    RDMInfo("=== CPE Metadata Check: SUCCESS (skip download) ===\n");
-
+    RDMInfo("Versions match - package availability and normal signature validation are still required\n");
     return RDM_SUCCESS;
 }
 
@@ -1045,17 +675,8 @@ INT32 rdmDownloadVerApp(RDMAPPDetails *pRdmAppDet)
     INT32 inum_ver = 0;
     INT32 fnum_ver = 0;
     INT32 unum_ver = 0;
-    RDM_CPE_CHECK_CONTEXT check_context = {0};
  
     RDMInfo("Version App download\n");
-
-
-    /* CPE Metadata Check: Optimization to skip download if version already installed */
-    status = rdmDwnlCPEMetadataCheck(pRdmAppDet, &check_context);
-    if (status == RDM_SUCCESS) {
-        RDMInfo("OPTIMIZATION: Requested version already installed - skipping download\n");
-        return RDM_SUCCESS;
-    }
 
     rdmDwnlVAGetDetails(pRdmAppDet,
                         jver_list, &jnum_ver,
