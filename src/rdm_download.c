@@ -82,6 +82,7 @@ static INT32 rdmDownloadCheckFs(RDMAPPDetails *pRdmAppDet)
     if(found) {
         RDMInfo("%s already downloaded on secondary storage. So skip the download and validate the package.\n", pRdmAppDet->app_name);
         pRdmAppDet->dwld_status = 1;
+	snprintf(pRdmAppDet->app_dwnl_filepath,  sizeof(pRdmAppDet->app_dwnl_filepath), "%s", tmp_file);
     }
     else {
         UINT32 fs_freespace = 0;
@@ -190,6 +191,7 @@ INT32 rdmDownloadApp(RDMAPPDetails *pRdmAppDet, INT32 *pDLStatus)
             CHAR package_file[RDM_APP_PATH_LEN] = {0};
 	    if (findPFile(pRdmAppDet->app_mnt, pRdmAppDet->pkg_name, package_file)) {
                 pRdmAppDet->dwld_status = 1;
+		snprintf(pRdmAppDet->app_dwnl_filepath,sizeof(pRdmAppDet->app_dwnl_filepath), "%s",package_file);
                 RDMInfo("Installed version matches and package is available - reusing package through normal signature validation\n");
             } else {
                 pRdmAppDet->dwld_status = 0;
