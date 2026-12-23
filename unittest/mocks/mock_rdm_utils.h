@@ -73,7 +73,7 @@ MOCK_METHOD(INT32, checkFileSystem, (const CHAR*), ());
     MOCK_METHOD(INT32, rdmJSONGetAppDetName, (const CHAR* appName, RDMAPPDetails* appDetails), ());
 
     // rdm_downloadutils-specific
-    MOCK_METHOD(int, rdmJSONQuery, (const char*, const char*, char*), ());
+    MOCK_METHOD(int, rdmJSONQuery, (const char*, const char*, char*, size_t), ());
     MOCK_METHOD(int, rdmDwnlValidation, (const char*), ());
     MOCK_METHOD(int, rdmDwnlValidation, (RDMAPPDetails*, char*), ());
 

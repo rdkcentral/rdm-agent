@@ -42,7 +42,7 @@ using ::testing::_;
 class MockRdmJson {
 public:
     MOCK_METHOD(INT32, rdmJSONGetLen, (const CHAR* fileName, INT32* len), ());
-    MOCK_METHOD(INT32, rdmJSONQuery, (const CHAR* fileName, const CHAR* query, CHAR* output), ());
+    MOCK_METHOD(INT32, rdmJSONQuery, (const CHAR* fileName, const CHAR* query, CHAR* output, size_t outSize), ());
     MOCK_METHOD(INT32, rdmJSONGetAppNames, (INT32 index, CHAR* appName), ());
     MOCK_METHOD(INT32, rdmJSONGetAppDetID, (INT32 index, RDMAPPDetails* appDetails), ());
     MOCK_METHOD(INT32, rdmJSONGetAppDetName, (const CHAR* appName, RDMAPPDetails* appDetails), ());
@@ -72,8 +72,8 @@ protected:
                 return RDM_SUCCESS;
             });
 
- EXPECT_CALL(g_mockRdmJson, rdmJSONQuery(_, _, _))
-            .WillRepeatedly([](const CHAR* fileName, const CHAR* query, CHAR* output) {
+ EXPECT_CALL(g_mockRdmJson, rdmJSONQuery(_, _, _, _))
+            .WillRepeatedly([](const CHAR* fileName, const CHAR* query, CHAR* output, size_t outSize) {
                 if (strcmp(fileName, "test_manifest.json") != 0) {
                     return RDM_FAILURE;
                 }
@@ -119,7 +119,7 @@ protected:
 														 
 TEST_F(RdmJsonTest, Test_rdmJSONQuery_Success) {
     CHAR output[256] = {0};
-    ASSERT_EQ(g_mockRdmJson.rdmJSONQuery("test_manifest.json", "/apps/0/name", output), RDM_SUCCESS);
+    ASSERT_EQ(g_mockRdmJson.rdmJSONQuery("test_manifest.json", "/apps/0/name", output, sizeof(output)), RDM_SUCCESS);
     ASSERT_STREQ(output, "App1"); // Verify the output matches the expected value
 }
 
@@ -137,7 +137,7 @@ TEST_F(RdmJsonTest, Test_rdmJSONGetLen_InvalidFile) {
 
 TEST_F(RdmJsonTest, Test_rdmJSONQuery_InvalidPath) {
     CHAR output[256] = {0};
-    ASSERT_EQ(g_mockRdmJson.rdmJSONQuery("test_manifest.json", "/invalid_path", output), RDM_FAILURE);
+    ASSERT_EQ(g_mockRdmJson.rdmJSONQuery("test_manifest.json", "/invalid_path", output, sizeof(output)), RDM_FAILURE);
 }
 
 
