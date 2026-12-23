@@ -54,6 +54,7 @@ protected:
          //Create a sample JSON file for testing
         std::ofstream jsonFile("test_manifest.json");
         jsonFile << R"({
+            "name": "App1",
             "apps": [
                 {"name": "App1", "size": "10MB", "version": "1.0", "is_versioned": "true"},
                 {"name": "App2", "size": "20MB", "version": "2.0", "is_versioned": "false"}
@@ -140,6 +141,28 @@ TEST_F(RdmJsonTest, Test_rdmJSONQuery_InvalidPath) {
     ASSERT_EQ(g_mockRdmJson.rdmJSONQuery("test_manifest.json", "/invalid_path", output, sizeof(output)), RDM_FAILURE);
 }
 
+
+TEST_F(RdmJsonTest, Test_rdmJSONQuery_Real_ExactFit) {
+    CHAR output[5];
+    memset(output, 'X', sizeof(output));
+    ASSERT_EQ(::rdmJSONQuery("test_manifest.json", "name", output, sizeof(output)), RDM_SUCCESS);
+    ASSERT_STREQ(output, "App1");
+}
+
+TEST_F(RdmJsonTest, Test_rdmJSONQuery_Real_UndersizedBuffer) {
+    CHAR output[5];
+    memset(output, 'X', sizeof(output));
+    ASSERT_EQ(::rdmJSONQuery("test_manifest.json", "name", output, 4), RDM_FAILURE);
+    ASSERT_EQ(output[3], '\0');
+    ASSERT_EQ(output[4], 'X');
+}
+
+TEST_F(RdmJsonTest, Test_rdmJSONQuery_Real_ZeroSizeBuffer) {
+    CHAR output[5];
+    memset(output, 'X', sizeof(output));
+    ASSERT_EQ(::rdmJSONQuery("test_manifest.json", "name", output, 0), RDM_FAILURE);
+    ASSERT_EQ(output[0], 'X');
+}
 
 TEST_F(RdmJsonTest, Test_rdmJSONGetAppNames_InvalidIndex) {
     CHAR appName[256] = {0};

@@ -286,7 +286,11 @@ INT32 rdmJSONQuery(CHAR const* pfName,
                 }
             }
         if(t != NULL) {
-            snprintf(pOut, outSize, "%s", t);
+            int written = snprintf(pOut, outSize, "%s", t);
+            if (written < 0 || (size_t)written >= outSize) {
+                RDMError("Query result does not fit in the output buffer\n");
+                ret = RDM_FAILURE;
+            }
         }
         else {
             RDMWarn("Unable to print cJSON item\n");
