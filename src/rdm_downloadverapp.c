@@ -562,6 +562,34 @@ static INT32 rdmDwnlCPEGetSecurePackage(const CHAR *metadata_file)
     return 0;  /* Not secure */
 }
 
+INT32 rdmDwnlCPEFindPackage(const RDMAPPDetails *pRdmAppDet, CHAR *pOutFile)
+{
+    static const CHAR *persistent_paths[] = {
+        BUNDLE_PERSISTENT_PATH_NVRAM,
+        BUNDLE_PERSISTENT_PATH_OPT,
+        BUNDLE_PERSISTENT_PATH_VAR
+    };
+    size_t i;
+
+    if (pRdmAppDet == NULL || pOutFile == NULL) {
+        return 0;
+    }
+
+    if (findPFile(pRdmAppDet->app_mnt, pRdmAppDet->pkg_name, pOutFile)) {
+        return 1;
+    }
+
+    for (i = 0; i < sizeof(persistent_paths) / sizeof(persistent_paths[0]); i++) {
+        if (findPFile(persistent_paths[i], pRdmAppDet->pkg_name, pOutFile)) {
+            RDMInfo("Secure package %s found in %s\n",
+                    pRdmAppDet->pkg_name, persistent_paths[i]);
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
 /**
  * Compare installed metadata with the requested bundle version.
  */

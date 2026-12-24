@@ -31,6 +31,10 @@
 #define BUNDLE_METADATA_APPS_PATH_DEFAULT "/media/apps/etc/apps"
 #define BUNDLE_METADATA_CERT_PATH "/etc/certs"
 #define BUNDLE_METADATA_APPS_PATH "/etc/apps"
+/* Persistent locations of secure bundles; searched in this order */
+#define BUNDLE_PERSISTENT_PATH_NVRAM "/nvram/cadl"
+#define BUNDLE_PERSISTENT_PATH_OPT "/opt/cadl"
+#define BUNDLE_PERSISTENT_PATH_VAR "/var/lib/cadl"
 
 /* CPE Metadata Check Constants */
 #define RDM_MAX_NAME_LEN 256
@@ -70,4 +74,8 @@ typedef struct {
 INT32 rdmDwnlCPEMetadataCheck(const RDMAPPDetails *pRdmAppDet,
                                RDM_CPE_CHECK_CONTEXT *pCheckContext);
 
+/* Finds an already available package tar. The download cache is searched
+ * first; the persistent paths are searched only for secure packages.
+ * Returns non-zero and fills pOutFile when found. */
+INT32 rdmDwnlCPEFindPackage(const RDMAPPDetails *pRdmAppDet, CHAR *pOutFile);
 #endif //_RDM_DOWNLOADVERAPP_H_
