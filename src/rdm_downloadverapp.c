@@ -570,21 +570,24 @@ INT32 rdmDwnlCPEFindPackage(const RDMAPPDetails *pRdmAppDet, CHAR *pOutFile)
         BUNDLE_PERSISTENT_PATH_VAR
     };
     size_t i;
+    CHAR search_dir[RDM_APP_PATH_LEN] = {0};
+    CHAR pkg_name[RDM_DL_PKGNAME_LEN] = {0};
 
     if (pRdmAppDet == NULL || pOutFile == NULL) {
         return 0;
     }
 
-    if (findPFile(pRdmAppDet->app_mnt, pRdmAppDet->pkg_name, pOutFile)) {
+    snprintf(pkg_name, sizeof(pkg_name), "%s", pRdmAppDet->pkg_name);
+    snprintf(search_dir, sizeof(search_dir), "%s", pRdmAppDet->app_mnt);
+    if (findPFile(search_dir, pkg_name, pOutFile)) {
         return 1;
     }
 
     for (i = 0; i < sizeof(persistent_paths) / sizeof(persistent_paths[0]); i++) {
-        if (findPFile(persistent_paths[i], pRdmAppDet->pkg_name, pOutFile)) {
-            RDMInfo("Secure package %s found in %s\n",
-                    pRdmAppDet->pkg_name, persistent_paths[i]);
+        snprintf(search_dir, sizeof(search_dir), "%s", persistent_paths[i]);
+        if (findPFile(search_dir, pkg_name, pOutFile)) {
+            RDMInfo("Secure package %s found in %s\n", pkg_name, persistent_paths[i]);
             return 1;
-        }
     }
 
     return 0;
