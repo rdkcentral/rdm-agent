@@ -19,6 +19,8 @@
 #ifndef _RDM_JSONQUERY_H_
 #define _RDM_JSONQUERY_H_
 
+#include <stddef.h>
+
 #define RDM_MANIFEST      "/etc/rdm/rdm-manifest.json"
 //#define RDM_MANIFEST      "/tmp/usb/rdm/rdm-manifest.json"
 
@@ -37,7 +39,8 @@ INT32 rdmJSONGetLen(CHAR const* pfName,
 
 INT32 rdmJSONQuery(CHAR const* pfName,
                    CHAR const* pPath,
-                   CHAR *pOut);
+                   CHAR *pOut,
+                   size_t outSize);
 
 INT32 rdmJSONGetAppDetID(INT32          idx,
                          RDMAPPDetails *pRdmAppDet);

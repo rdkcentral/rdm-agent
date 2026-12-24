@@ -241,13 +241,15 @@ INT32 rdmJSONGetLen(CHAR const* pfName,
  *  @param[in ]  pPath   path
  *  @param[out]  pPath   array length
  *  @param[out]  pOut    query result
+ *  @param[in ]  outSize size of the pOut buffer
  *
  *  @return  status of the operation.
  *  @retval  Returns RDM_SUCCESS on Success, RDM_FAILURE otherwise.
  */
 INT32 rdmJSONQuery(CHAR const* pfName,
                    CHAR const* pPath,
-                   CHAR *pOut)
+                   CHAR *pOut,
+                   size_t outSize)
 {
     INT32 ret    = RDM_SUCCESS;
 
@@ -284,8 +286,11 @@ INT32 rdmJSONQuery(CHAR const* pfName,
                 }
             }
         if(t != NULL) {
-            strncpy(pOut, t, strlen(t));
-            pOut[strlen(t)] = '\0';
+            int written = snprintf(pOut, outSize, "%s", t);
+            if (written < 0 || (size_t)written >= outSize) {
+                RDMError("Query result does not fit in the output buffer\n");
+                ret = RDM_FAILURE;
+            }
         }
         else {
             RDMWarn("Unable to print cJSON item\n");
@@ -315,7 +320,7 @@ INT32 rdmJSONGetAppNames(INT32          idx,
     CHAR  json_path[RDM_JSONPATH_LEN] = {0};
 
     snprintf(json_path, RDM_JSONPATH_LEN, "%s/%d/%s", RDM_MANIFEST_PATH, idx, RDM_JSONQ_APPNAME);
-    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pAppName);
+    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pAppName, RDM_APPNAME_LEN);
     if(ret) {
         RDMWarn("Unable to get App Name\n");
         ret = RDM_FAILURE;
@@ -339,14 +344,14 @@ INT32 rdmJSONGetAppDetID(INT32          idx,
     CHAR  jsonq[RDM_JSONQ_LEN]        = {0};
 
     snprintf(json_path, RDM_JSONPATH_LEN, "%s/%d/%s", RDM_MANIFEST_PATH, idx, RDM_JSONQ_APPNAME);
-    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->app_name);
+    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->app_name, sizeof(pRdmAppDet->app_name));
     if(ret) {
         RDMWarn("Unable to get App Name\n");
     }
 
     pRdmAppDet->dwld_on_demand = 0;
     snprintf(json_path, RDM_JSONPATH_LEN, "%s/%d/%s", RDM_MANIFEST_PATH, idx, RDM_JSONQ_DOND);
-    ret = rdmJSONQuery(RDM_MANIFEST, json_path, jsonq);
+    ret = rdmJSONQuery(RDM_MANIFEST, json_path, jsonq, sizeof(jsonq));
     if(ret) {
         RDMWarn("Unable to get dwld_on_demand\n");
         pRdmAppDet->dwld_on_demand = 0;
@@ -357,7 +362,7 @@ INT32 rdmJSONGetAppDetID(INT32          idx,
 
     memset(jsonq, 0, sizeof(jsonq));
     snprintf(json_path, RDM_JSONPATH_LEN, "%s/%d/%s", RDM_MANIFEST_PATH, idx, RDM_JSONQ_DMC);
-    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->dwld_method_controller);
+    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->dwld_method_controller, sizeof(pRdmAppDet->dwld_method_controller));
     if(ret) {
         RDMWarn("Unable to get dwld_method_controller\n");
 	strncpy(pRdmAppDet->dwld_method_controller, "None", sizeof(pRdmAppDet->dwld_method_controller) - 1);
@@ -365,26 +370,26 @@ INT32 rdmJSONGetAppDetID(INT32          idx,
     }
 
     snprintf(json_path, RDM_JSONPATH_LEN, "%s/%d/%s", RDM_MANIFEST_PATH, idx, RDM_JSONQ_PKGNAME);
-    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->pkg_name);
+    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->pkg_name, sizeof(pRdmAppDet->pkg_name));
     if(ret) {
         RDMWarn("Unable to get package Name\n");
     }
 
     snprintf(json_path, RDM_JSONPATH_LEN, "%s/%d/%s", RDM_MANIFEST_PATH, idx, RDM_JSONQ_PKGTYPE);
-    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->pkg_type);
+    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->pkg_type, sizeof(pRdmAppDet->pkg_type));
     if(ret) {
         RDMWarn("Unable to get package type\n");
     }
 
     snprintf(json_path, RDM_JSONPATH_LEN, "%s/%d/%s", RDM_MANIFEST_PATH, idx, RDM_JSONQ_VER);
-    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->pkg_ver);
+    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->pkg_ver, sizeof(pRdmAppDet->pkg_ver));
     if(ret) {
         RDMWarn("Unable to get package version\n");
         strncpy(pRdmAppDet->pkg_ver, "NA", sizeof(pRdmAppDet->pkg_ver));
     }
 
     snprintf(json_path, RDM_JSONPATH_LEN, "%s/%d/%s", RDM_MANIFEST_PATH, idx, RDM_JSONQ_APPSIZE);
-    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->app_size);
+    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->app_size, sizeof(pRdmAppDet->app_size));
     if(ret) {
         RDMWarn("Unable to get app size\n");
     }
@@ -402,7 +407,7 @@ INT32 rdmJSONGetAppDetID(INT32          idx,
 
     pRdmAppDet->is_versioned = 0;
     snprintf(json_path, RDM_JSONPATH_LEN, "%s/%d/%s", RDM_MANIFEST_PATH, idx, RDM_JSONQ_ISVER);
-    ret = rdmJSONQuery(RDM_MANIFEST, json_path, jsonq);
+    ret = rdmJSONQuery(RDM_MANIFEST, json_path, jsonq, sizeof(jsonq));
     if(ret) {
         RDMWarn("Unable to get version details\n");
     }
@@ -429,7 +434,7 @@ INT32 rdmJSONGetAppDetName(CHAR          *pName,
     CHAR  jsonq[RDM_JSONQ_LEN]        = {0};
 
     snprintf(json_path, RDM_JSONPATH_LEN, "%s/%s/%s", RDM_MANIFEST_PATH, pName, RDM_JSONQ_APPNAME);
-    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->app_name);
+    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->app_name, sizeof(pRdmAppDet->app_name));
     if(ret) {
         RDMError("Unable to get App Name\n");
         return ret;
@@ -437,7 +442,7 @@ INT32 rdmJSONGetAppDetName(CHAR          *pName,
 
     pRdmAppDet->dwld_on_demand = 0;
     snprintf(json_path, RDM_JSONPATH_LEN, "%s/%s/%s", RDM_MANIFEST_PATH, pName, RDM_JSONQ_DOND);
-    ret = rdmJSONQuery(RDM_MANIFEST, json_path, jsonq);
+    ret = rdmJSONQuery(RDM_MANIFEST, json_path, jsonq, sizeof(jsonq));
     if(ret) {
         RDMWarn("Unable to get dwld_on_demand\n");
         pRdmAppDet->dwld_on_demand = 0;
@@ -448,7 +453,7 @@ INT32 rdmJSONGetAppDetName(CHAR          *pName,
 
     memset(jsonq, 0, sizeof(jsonq));
     snprintf(json_path, RDM_JSONPATH_LEN, "%s/%s/%s", RDM_MANIFEST_PATH, pName, RDM_JSONQ_DMC);
-    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->dwld_method_controller);
+    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->dwld_method_controller, sizeof(pRdmAppDet->dwld_method_controller));
     if(ret) {
         RDMWarn("Unable to get dwld_method_controller\n");
         strncpy(pRdmAppDet->dwld_method_controller, "None", sizeof(pRdmAppDet->dwld_method_controller) - 1);
@@ -456,20 +461,20 @@ INT32 rdmJSONGetAppDetName(CHAR          *pName,
     }
 
     snprintf(json_path, RDM_JSONPATH_LEN, "%s/%s/%s", RDM_MANIFEST_PATH, pName, RDM_JSONQ_PKGNAME);
-    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->pkg_name);
+    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->pkg_name, sizeof(pRdmAppDet->pkg_name));
     if(ret) {
         RDMError("Unable to get package Name\n");
         return ret;
     }
 
     snprintf(json_path, RDM_JSONPATH_LEN, "%s/%s/%s", RDM_MANIFEST_PATH, pName, RDM_JSONQ_PKGTYPE);
-    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->pkg_type);
+    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->pkg_type, sizeof(pRdmAppDet->pkg_type));
     if(ret) {
         RDMWarn("Unable to get package type\n");
     }
 
     snprintf(json_path, RDM_JSONPATH_LEN, "%s/%s/%s", RDM_MANIFEST_PATH, pName, RDM_JSONQ_APPSIZE);
-    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->app_size);
+    ret = rdmJSONQuery(RDM_MANIFEST, json_path, pRdmAppDet->app_size, sizeof(pRdmAppDet->app_size));
     if(ret) {
         RDMWarn("Unable to get app size\n");
     }
@@ -487,7 +492,7 @@ INT32 rdmJSONGetAppDetName(CHAR          *pName,
 
     pRdmAppDet->is_versioned = 0;
     snprintf(json_path, RDM_JSONPATH_LEN, "%s/%s/%s", RDM_MANIFEST_PATH, pName, RDM_JSONQ_ISVER);
-    ret = rdmJSONQuery(RDM_MANIFEST, json_path, jsonq);
+    ret = rdmJSONQuery(RDM_MANIFEST, json_path, jsonq, sizeof(jsonq));
     if(ret) {
         RDMWarn("Unable to get version details\n");
         ret = RDM_SUCCESS;

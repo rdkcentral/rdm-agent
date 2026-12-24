@@ -160,7 +160,7 @@ static VOID  rdmDwnlVAGetInstallVer(RDMAPPDetails *pRdmAppDet,
     }
 
     for(i = 0; i < num_ver; i++) {
-        status = rdmJSONQuery(pkg_json[i], "version", ppVer[i]);
+        status = rdmJSONQuery(pkg_json[i], "version", ppVer[i], RDM_DL_PKGVER_LEN);
         if(status) {
             RDMWarn("Unable to get version\n");
         }
