@@ -576,8 +576,17 @@ int main(int argc, char* argv[])
 	    bundle_list_copy[sizeof(bundle_list_copy) - 1] = '\0';
 	    
 	    CHAR *saveptr = NULL;
+	    INT32 failed_bundles = 0;
+	    INT32 succeeded_bundles = 0;
 	    CHAR *bundle_token = strtok_r(bundle_list_copy, " ,", &saveptr);
 	    while (bundle_token != NULL) {
+		    if (!rdmIsValidInstallPackageToken(bundle_token)) {
+                        RDMError("Invalid install package value '%s'. Expected format: packagename:packageversion with a package name shorter than %d characters\n", bundle_token, RDM_APPNAME_LEN);
+                        failed_bundles++;
+                        bundle_token = strtok_r(NULL, " ,", &saveptr);
+                        continue;
+                    }
+
 		    /* Reset app details for each bundle */
 		    memset(pApp_det, 0, sizeof(RDMAPPDetails));
 		    pApp_det->bFsCheck = bFsCheck;
@@ -588,12 +597,6 @@ int main(int argc, char* argv[])
 		    strncpy(current_bundle, bundle_token, sizeof(current_bundle) - 1);
 		    current_bundle[sizeof(current_bundle) - 1] = '\0';
 
-                    if (!rdmIsValidInstallPackageToken(bundle_token)) {
-                        RDMError("Invalid install package value '%s'. Expected format: packagename:packageversion with a package name shorter than %d characters\n", bundle_token, RDM_APPNAME_LEN);
-                        download_status = RDM_FAILURE;
-                        break;
-                    }
- 
 		    RDMInfo("Processing bundle: %s\n", current_bundle);
 		    
 		    /* Check if bundle has cert: or app: prefix */
@@ -643,6 +646,11 @@ int main(int argc, char* argv[])
 		    
 		    /* Download the bundle */
 		    ret = rdmDownloadApp(pApp_det, &download_status);
+		    if(ret || download_status != 0) {
+			    failed_bundles++;
+		    } else {
+			    succeeded_bundles++;
+		    }
 		    if(ret) {
 			    RDMError("Failed to download the App: %s, status: %d\n", pApp_det->app_name, download_status);
 		    } else {
@@ -653,6 +661,10 @@ int main(int argc, char* argv[])
 		    /* Move to next bundle */
 		    bundle_token = strtok_r(NULL, " ,", &saveptr);
 	    }
+	    if (failed_bundles > 0) {
+		    RDMWarn("%d bundle(s) failed, %d succeeded\n", failed_bundles, succeeded_bundles);
+	    }
+	    download_status = (succeeded_bundles > 0) ? RDM_SUCCESS : RDM_FAILURE;
     }
 
 error1:
