@@ -284,8 +284,9 @@ INT32 rdmJSONQuery(CHAR const* pfName,
                 }
             }
         if(t != NULL) {
-            strncpy(pOut, t, strlen(t));
-            pOut[strlen(t)] = '\0';
+            size_t tlen = strlen(t);
+            strncpy(pOut, t, tlen);
+        pOut[tlen] = '\0';
         }
         else {
             RDMWarn("Unable to print cJSON item\n");
