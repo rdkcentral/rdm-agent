@@ -588,6 +588,7 @@ INT32 rdmDwnlCPEFindPackage(const RDMAPPDetails *pRdmAppDet, CHAR *pOutFile)
         if (findPFile(search_dir, pkg_name, pOutFile)) {
             RDMInfo("Secure package %s found in %s\n", pkg_name, persistent_paths[i]);
             return 1;
+	}
     }
 
     return 0;
