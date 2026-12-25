@@ -52,8 +52,9 @@
 
 #define RDM_SIG_TYPE_KMS     0
 #define RDM_SIG_TYPE_OPENSSL 1
-
+#ifdef IARMBUS_SUPPORT
 #define RDM_KMS_PUB_KEY "rdmconfig.file"
+#endif
 
 INT32 rdmOpensslRsafileSignatureVerify(const CHAR *data_file,
                                        size_t      file_len,
