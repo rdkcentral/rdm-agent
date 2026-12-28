@@ -81,6 +81,7 @@ static INT32 rdmDownloadCheckFs(RDMAPPDetails *pRdmAppDet)
     if(found) {
         RDMInfo("%s already downloaded on secondary storage. So skip the download and validate the package.\n", pRdmAppDet->app_name);
         pRdmAppDet->dwld_status = 1;
+	snprintf(pRdmAppDet->app_dwnl_filepath, sizeof(pRdmAppDet->app_dwnl_filepath), "%s", tmp_file);
     }
     else {
         UINT32 fs_freespace = 0;
