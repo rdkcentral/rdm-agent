@@ -460,7 +460,7 @@ INT32 rdmDwnlDirect(CHAR *pUrl, CHAR *pDwnlPath, CHAR *pPkgName, CHAR *pOut)
         curl = NULL;
     }
 return status;
-#endif
+#else
     RDMInfo("Downloading The Package %s \n",file_dwnl.pathname);
     t2ValNotify("RDM_INFO_package_download", file_dwnl.pathname);
 
@@ -478,5 +478,6 @@ return status;
     doStopDownload(curl);
 
     return status;
+#endif
 }
 
